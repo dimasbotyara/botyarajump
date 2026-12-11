@@ -21,6 +21,15 @@ from utils import (
 )
 
 
+# Lucide glyphs sit in a 24px box, but some of them (an eye, a volume bar) are
+# optically smaller than icons like the wrench. They are drawn a bit larger in
+# the settings rows so the icon column looks even.
+_SETTINGS_ICON_SIZES = {
+    "eye": 21,
+    "volume-2": 21,
+}
+
+
 class UIState:
     """Enum for UI screens."""
     LANGUAGE_SELECT = "language_select"
@@ -724,7 +733,9 @@ class UI:
 
         label_x = x + 10
         if icon:
-            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            size = _SETTINGS_ICON_SIZES.get(icon, 18)
+            icons.draw(surface, icon, (x + 10, y + h // 2 - size // 2), size,
+                       (190, 195, 220))
             label_x = x + 36
 
         label_surf = label_font.render(label, True, (200, 200, 220))
@@ -746,7 +757,9 @@ class UI:
 
         label_x = x + 10
         if icon:
-            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            size = _SETTINGS_ICON_SIZES.get(icon, 18)
+            icons.draw(surface, icon, (x + 10, y + h // 2 - size // 2), size,
+                       (190, 195, 220))
             label_x = x + 36
 
         label_surf = label_font.render(label, True, (200, 200, 220))
@@ -789,7 +802,9 @@ class UI:
 
         label_x = x + 10
         if icon:
-            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            size = _SETTINGS_ICON_SIZES.get(icon, 18)
+            icons.draw(surface, icon, (x + 10, y + h // 2 - size // 2), size,
+                       (190, 195, 220))
             label_x = x + 36
 
         label_surf = label_font.render(label, True, (200, 200, 220))
@@ -968,16 +983,24 @@ class UI:
                                      width=2, border_radius=7)
 
                 key_name = bindings[slot]
+
+                if is_rebinding:
+                    # Only the hint, otherwise the old cap and the text collide
+                    text_surf = font_manager.get_bold_font(10).render(
+                        get_text("press_key_slot"), True, (255, 240, 210))
+                    if text_surf.get_width() > slot_rect.width - 10:
+                        text_surf = font_manager.get_font(9).render(
+                            get_text("press_key_slot"), True, (255, 240, 210))
+                    surface.blit(text_surf,
+                                 (slot_rect.centerx - text_surf.get_width() // 2,
+                                  slot_rect.centery - text_surf.get_height() // 2))
+                    self._control_rects[(action, slot)] = slot_rect
+                    continue
+
                 prompt_rect = keyprompts.draw_key(
                     surface, key_name, slot_rect.center, slot_h - 10, center=True)
 
-                if is_rebinding:
-                    text = get_text("press_key")
-                    text_surf = font_manager.get_bold_font(10).render(
-                        text, True, (255, 240, 210))
-                    surface.blit(text_surf, (slot_rect.centerx - text_surf.get_width() // 2,
-                                             slot_rect.bottom - 12))
-                elif prompt_rect is None:
+                if prompt_rect is None:
                     # No prompt available: fall back to the key's text name
                     text = get_key_display_name(key_name)
                     text_surf = fallback_font.render(text, True, (225, 228, 240))
