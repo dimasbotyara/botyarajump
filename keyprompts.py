@@ -27,6 +27,13 @@ MAP_PATH = os.path.join(BASE_DIR, "kenney_input_keyboard_&_mouse_map.txt")
 # the cap into roughly a third of its em box.
 _RENDER_SIZE = 120
 
+# Kenney's font draws "4" in an open-top style that reads like a "Ч" in the
+# UI, so the digits are rendered as hand-made caps with a real font instead.
+TEXT_FONT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "assets", "fonts", "Nunito-ExtraBold.ttf")
+_TEXT_CAPS = {f"keyboard_{digit}": digit for digit in "0123456789"}
+_CAP_COLOR = (250, 250, 252)
+
 # pygame key constant (without the "K_" prefix) -> prompt name
 _KEY_TO_PROMPT = {
     "LEFT": "keyboard_arrow_left",
@@ -87,6 +94,7 @@ class KeyPromptSet:
         self._font = None
         self._font_path = font_path
         self._font_failed = False
+        self._text_font = None
         self._cache = {}
         self._load_map(map_path)
 
@@ -103,6 +111,49 @@ class KeyPromptSet:
             self._font = None
             self._font_failed = True
         return self._font
+
+    def _ensure_text_font(self):
+        """Font used for hand-drawn digit caps (lazy, silent on failure)."""
+        if self._text_font is not None:
+            return self._text_font
+        try:
+            if not pygame.font.get_init():
+                pygame.font.init()
+            self._text_font = pygame.font.Font(TEXT_FONT_PATH, 64)
+        except Exception:
+            self._text_font = None
+        return self._text_font
+
+    def _render_text_cap(self, label, height):
+        """Draw a square key cap with ``label`` punched out of it."""
+        h = max(8, int(height))
+        cached = self._cache.get(("text", label, h))
+        if cached is not None:
+            return cached
+
+        surf = pygame.Surface((h, h), pygame.SRCALPHA)
+        pygame.draw.rect(surf, _CAP_COLOR, surf.get_rect(),
+                         border_radius=max(2, int(round(h * 0.2))))
+
+        font = self._ensure_text_font()
+        if font is not None:
+            glyph = font.render(label, True, (255, 255, 255))
+            bounds = glyph.get_bounding_rect()
+            if bounds.width > 0 and bounds.height > 0:
+                glyph = glyph.subsurface(bounds).copy()
+                scale = (h * 0.58) / glyph.get_height()
+                glyph = pygame.transform.smoothscale(
+                    glyph, (max(1, int(round(glyph.get_width() * scale))),
+                            max(1, int(round(glyph.get_height() * scale)))))
+                mask = pygame.mask.from_surface(glyph)
+                if mask.count():
+                    cut = mask.to_surface(setcolor=(0, 0, 0, 0),
+                                          unsetcolor=(255, 255, 255, 255))
+                    surf.blit(cut, glyph.get_rect(center=(h // 2, h // 2)),
+                              special_flags=pygame.BLEND_RGBA_MULT)
+
+        self._cache[("text", label, h)] = surf
+        return surf
 
     def _load_map(self, path):
         try:
@@ -140,6 +191,8 @@ class KeyPromptSet:
     # -- rendering -------------------------------------------------------
     def render(self, name, height):
         """Return a key-cap surface scaled to ``height`` px (or None)."""
+        if name in _TEXT_CAPS:
+            return self._render_text_cap(_TEXT_CAPS[name], height)
         if self._ensure_font() is None:
             return None
         char = self._map.get(name)

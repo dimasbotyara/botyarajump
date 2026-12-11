@@ -197,6 +197,10 @@ TEXTS = {
         "en": "Press a key...",
         "ru": "Нажмите клавишу..."
     },
+    "press_key_slot": {
+        "en": "Press...",
+        "ru": "Клавиша..."
+    },
     "slot": {
         "en": "Slot",
         "ru": "Слот"

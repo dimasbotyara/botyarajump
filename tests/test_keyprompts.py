@@ -68,3 +68,24 @@ def test_controls_screen_draws_prompts(game):
     game.ui.state = "controls"
     game.draw()
     assert game.ui._control_rects
+
+
+def test_digit_caps_are_square_and_punched_out():
+    """Digits use hand-made caps: square, and the glyph is a transparent hole."""
+    pygame.init()
+    surf = pygame.Surface((200, 200), pygame.SRCALPHA)
+    rect = prompts.draw(surf, "keyboard_4", (10, 10), 40)
+    assert rect is not None
+    assert rect.width == rect.height
+
+    transparent = sum(1 for px in range(rect.x, rect.right)
+                      for py in range(rect.y, rect.bottom)
+                      if surf.get_at((px, py)).a == 0)
+    assert transparent > 0, "the digit should be punched out of the cap"
+    assert surf.get_at((rect.x + 2, rect.centery)).a == 255
+
+
+def test_every_digit_key_maps_to_a_prompt():
+    for digit in "0123456789":
+        assert prompts.for_key(f"K_{digit}") == f"keyboard_{digit}"
+        assert prompts.render(f"keyboard_{digit}", 24) is not None
