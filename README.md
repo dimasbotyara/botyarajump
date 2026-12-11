@@ -57,8 +57,11 @@ Mix and match with the mode of your choice — Hardcore + Ghost is a completely 
 - **Portal** — teleports you across the level
 
 ### 📜 Story Mode + Level Editor
-- **Story Mode** — multi-stage campaign with star ratings
-- **Level Editor** — drag-and-drop level builder with **JSON export/import**
+- **Story Mode** — a real 5-chapter campaign with hand-tuned procedural levels: ~1 minute for Chapter 1, ~3 minutes for the finale
+- A progress bar at the top shows how much of the chapter you have climbed; reach the flag to finish
+- Chapters unlock by playing: finish one, or at least get **50%** of the way up
+- Star ratings per chapter (speed-based), saved best result
+- **Level Editor** — grid-based builder with undo, adjustable brush width and a built-in control cheat-sheet (`F1`)
 - Ship with `levels/level_1.json` through `level_5.json`, plus a `custom_levels/` folder for your own creations
 - Share your levels as plain JSON
 
@@ -81,6 +84,9 @@ Mix and match with the mode of your choice — Hardcore + Ghost is a completely 
 
 ### 🎛️ Fully Remappable Controls
 Everything bindable in Settings — including the four booster hotkeys.
+
+### 🖥️ Fixed-Size Window
+The game is not manually resizable — the window size is picked from presets in **Settings → Window size** (360×600 up to 900×1500), or use fullscreen. All physics runs on a fixed 480×800 design surface, so levels play identically at any window size.
 
 ---
 
@@ -143,14 +149,17 @@ botyarajump/
 ├── particles.py         # Trail, portal, stomp emitters
 ├── renderer.py          # All drawing routines
 ├── ui.py                # Menus, mode select, HUD, buttons
-├── level_editor.py      # Drag & drop level builder
-├── story_mode.py        # Campaign progression + stars
+├── icons.py             # Bundled Lucide icon set (ISC)
+├── level_editor.py      # Grid level builder (undo, brush width, help)
+├── story_mode.py        # Campaign generation, progression + stars
 ├── daily_quests.py      # Daily challenge generator & tracking
 ├── achievements.py      # Achievement tracker
 ├── shop.py              # Skin shop + passive abilities
 ├── settings.py          # SaveManager & config persistence
 ├── localization.py      # EN / RU strings
 ├── utils.py             # Shared helpers
+├── assets/fonts/        # Nunito, Comfortaa, JetBrains Mono, Noto Emoji (OFL)
+├── assets/icons/        # lucide.ttf + codepoints + ISC license
 ├── levels/              # 📁 level_1.json … level_5.json
 ├── custom_levels/       # 📁 your own creations
 ├── save_data.json       # Auto-generated progress
@@ -178,7 +187,7 @@ Zero external Python dependencies beyond `pygame-ce` — everything else is hand
 ## 🔧 Customization
 
 ### Creating your own levels
-Use the **in-game Level Editor** → drag platforms, place hazards, save. Levels export as JSON to `custom_levels/` and can be shared as plain text.
+Use the **in-game Level Editor**: pick a tool on the left, click (or drag) in the grid to paint, right-click to erase, `[` / `]` change the platform width, `Ctrl+Z` undoes and `F1` shows every control. Hit the ▶ button to play-test instantly; levels export as JSON to `custom_levels/` and can be shared as plain text.
 
 ### Adding a new game mode
 Each mode is a config block in `game.py`. Copy a mode's dict, tweak the gravity / powerup rules / enemy density, and add it to the mode-select list in `ui.py`.
@@ -207,13 +216,13 @@ Add an entry to `shop.py`, then read it in `player.py` at runtime to change jump
 - Make sure `custom_levels/` exists. The launchers create it automatically, but manual installs might skip it.
 
 **Story mode stars wrong after editing levels**
-- Stars are stored per stage in `save_data.json`. Delete the file to reset progress.
+- Stars are stored per chapter in `save_data.json`. Delete the file to reset progress. Bundled chapters are regenerated automatically whenever their layout version changes (`LEVEL_VERSION` in `story_mode.py`).
 
 ---
 
 ## 🧪 Tests
 
-The project ships a headless test suite (physics, platform collisions, game modes, save-file recovery, localization):
+The project ships a headless test suite (physics, platform collisions, game modes, save-file recovery, localization, story campaign geometry and unlocking, window presets, icon coverage, editor undo):
 
 ```bash
 pip install -r requirements-dev.txt
@@ -221,6 +230,22 @@ python -m pytest -q
 ```
 
 Tests run with the dummy SDL drivers, so no display or sound device is needed.
+
+---
+
+## 📜 Credits & Licenses
+
+All bundled assets are freely redistributable:
+
+| Asset | Source | License |
+|---|---|---|
+| **Icons** (`assets/icons/lucide.ttf`) | [Lucide](https://lucide.dev) icon set | ISC — see `assets/icons/LICENSE-Lucide.txt` |
+| **Nunito** (body / UI) | [googlefonts/nunito](https://github.com/googlefonts/nunito) | SIL OFL 1.1 |
+| **Comfortaa** (titles) | [googlefonts/comfortaa](https://github.com/googlefonts/comfortaa) | SIL OFL 1.1 |
+| **JetBrains Mono** (numbers / HUD) | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 |
+| **Noto Emoji** (emoji fallback) | [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) | SIL OFL 1.1 |
+
+The licence texts live next to the files in `assets/fonts/OFL-*.txt`, and the same credit line is shown on the main menu.
 
 ---
 

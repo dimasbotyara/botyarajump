@@ -48,19 +48,19 @@ class Game:
         """Initialize the game."""
         pygame.init()
 
-        # Virtual resolution (internal game logic)
-        self.virtual_w, self.virtual_h = save_manager.get_resolution()
+        # The game always renders on a fixed 480x800 surface; the window size
+        # is a separate setting and only affects scaling. This keeps physics
+        # and level design identical on every screen.
+        self.virtual_w, self.virtual_h = DEFAULT_WIDTH, DEFAULT_HEIGHT
         self.screen_width = self.virtual_w
         self.screen_height = self.virtual_h
 
-        # Window resolution (actual OS window)
-        self.window_w, self.window_h = self.virtual_w, self.virtual_h
+        # Window is fixed-size (no manual resizing); size comes from settings
+        self.window_w, self.window_h = save_manager.get_resolution()
+        self._fullscreen = save_manager.is_fullscreen()
 
-        flags = pygame.RESIZABLE
-        if save_manager.is_fullscreen():
-            flags |= pygame.FULLSCREEN
-
-        self.window = pygame.display.set_mode((self.window_w, self.window_h), flags)
+        self.window = pygame.display.set_mode(
+            self._window_size(), self._window_flags())
         pygame.display.set_caption("botyarajump")
 
         # Internal drawing surface (fixed size)
@@ -139,6 +139,34 @@ class Game:
             if k is not None:
                 self._pause_keys.append(k)
 
+    # ------------------------------------------------------------------
+    # Window handling
+    # ------------------------------------------------------------------
+
+    def _window_flags(self):
+        return pygame.FULLSCREEN if self._fullscreen else 0
+
+    def _window_size(self):
+        if self._fullscreen:
+            info = pygame.display.Info()
+            return (max(1, info.current_w), max(1, info.current_h))
+        return save_manager.get_resolution()
+
+    def apply_window_settings(self, fullscreen=None):
+        """Re-create the window using the saved resolution / fullscreen flag."""
+        if fullscreen is not None:
+            self._fullscreen = bool(fullscreen)
+        self.window_w, self.window_h = self._window_size()
+        try:
+            self.window = pygame.display.set_mode(
+                (self.window_w, self.window_h), self._window_flags())
+        except pygame.error:
+            # Fall back to a windowed default if the mode is unsupported
+            self._fullscreen = False
+            self.window_w, self.window_h = save_manager.get_resolution()
+            self.window = pygame.display.set_mode(
+                (self.window_w, self.window_h), 0)
+
     def start_new_game(self, mode_id="classic"):
         """Start a new endless game with specified mode."""
         self.current_mode = mode_id
@@ -197,16 +225,15 @@ class Game:
         save_manager.add_stat("total_games")
 
     def start_story_level(self, level_num):
-        """Start a story mode level."""
-        level_path = os.path.join(STORY_LEVELS_DIR, f"level_{level_num}.json")
+        """Start a story mode chapter (locked chapters cannot be started)."""
+        from story_mode import load_story_level
 
-        if not os.path.exists(level_path):
+        unlocked = save_manager.story_progress.get("unlocked_level", 1)
+        if level_num > min(unlocked, 5) or level_num < 1:
             return False
 
-        try:
-            with open(level_path, 'r', encoding='utf-8') as f:
-                level_data = json.load(f)
-        except (json.JSONDecodeError, IOError):
+        level_data = load_story_level(level_num)
+        if not level_data or not level_data.get("platforms"):
             return False
 
         self.story_level = level_num
@@ -260,6 +287,13 @@ class Game:
 
         self.player.reset(start_x, start_y)
         self.player.screen_width = self.screen_width
+
+        # Story progress tracking (percent of the climb)
+        self.story_start_y = self.player.y
+        self.story_progress = 0.0
+        self.story_max_progress = 0.0
+        self.story_elapsed = 0.0
+        self.story_meta = level_data.get("meta", {}) or {}
 
         self.platform_manager = PlatformManager(self.screen_width, self.screen_height)
         self.platform_manager.load_from_level_data(level_data)
@@ -367,12 +401,15 @@ class Game:
         sprite_renderer.update(dt)
         self.ui.update(dt)
 
+        # Notifications (and their fade-out timers) must advance in every
+        # state: unlocked achievements used to stay on screen forever in menus.
+        self.achievement_manager.update(dt)
+
         if self.state in (GameState.PLAYING, GameState.STORY_PLAYING):
             self._update_gameplay(dt)
         elif self.state == GameState.GAME_OVER:
             self.particles.update(dt)
             self.player.update(dt)
-            self.achievement_manager.update(dt)
 
         if self.ui.state == UIState.LEVEL_EDITOR and self._level_editor:
             self._level_editor.update(dt)
@@ -528,7 +565,11 @@ class Game:
             self._on_player_death()
 
         if self.state == GameState.STORY_PLAYING and self.player.alive:
-            if self.player.y <= self.story_finish_y:
+            self.story_elapsed += dt
+            self._update_story_progress()
+            # Reaching the flag platform completes the chapter (the progress
+            # check guards against the old instantly-triggering finish line)
+            if self.player.y <= self.story_finish_y + 6 and self.story_progress >= 0.95:
                 self._on_story_level_complete()
 
         if self.session_playtime - self._last_ach_check >= 5.0:
@@ -572,22 +613,65 @@ class Game:
             "is_new_record": is_new_record,
         }
 
+        if self.state == GameState.STORY_PLAYING or self.story_level:
+            self._finish_story_attempt()
+
         self.state = GameState.GAME_OVER
         self.ui.state = UIState.GAME_OVER
 
         save_manager.save()
 
+    def _finish_story_attempt(self):
+        """Handle a failed story run: unlock the next chapter at 50% progress."""
+        from story_mode import calculate_stars, UNLOCK_PROGRESS
+
+        self._update_story_progress()
+        progress = self.story_max_progress
+        unlocked_now = None
+
+        if progress >= UNLOCK_PROGRESS:
+            stars = calculate_stars(self.story_level, self.story_elapsed, False, progress)
+            before = save_manager.story_progress.get("unlocked_level", 1)
+            save_manager.complete_story_level(self.story_level, max(1, stars))
+            after = save_manager.story_progress.get("unlocked_level", 1)
+            if after > before:
+                unlocked_now = min(after, 5)
+
+        self.ui.game_over_data.update({
+            "story": True,
+            "completed": False,
+            "story_level": self.story_level,
+            "story_stars": 0,
+            "story_progress": progress,
+            "story_time": self.story_elapsed,
+            "story_unlocked": unlocked_now,
+            "story_need": UNLOCK_PROGRESS,
+        })
+
+    def _update_story_progress(self):
+        """Recompute the climb progress (0..1) for the current chapter."""
+        if not self.story_level:
+            return
+        total = self.story_start_y - self.story_finish_y
+        if total <= 0:
+            self.story_progress = 0.0
+            return
+        self.story_progress = max(
+            0.0, min(1.0, (self.story_start_y - self.player.y) / total))
+        self.story_max_progress = max(self.story_max_progress, self.story_progress)
+
     def _on_story_level_complete(self):
         """Handle story level completion."""
-        star_scores = self.story_level_data.get("star_scores", [500, 1000, 2000])
-        stars = 0
-        for threshold in star_scores:
-            if self.score >= threshold:
-                stars += 1
+        from story_mode import calculate_stars
 
-        stars = max(1, stars)
+        self._update_story_progress()
+        stars = calculate_stars(self.story_level, self.story_elapsed, True, 1.0)
 
+        before = save_manager.story_progress.get("unlocked_level", 1)
         save_manager.complete_story_level(self.story_level, stars)
+        unlocked = save_manager.story_progress.get("unlocked_level", 1)
+        newly_unlocked = unlocked if unlocked > before else None
+
         self.achievement_manager.check_all(self.score)
 
         score_coins = self.score // 50
@@ -598,8 +682,13 @@ class Game:
             "high_score": save_manager.high_score,
             "coins_earned": self.coins_this_game + score_coins,
             "is_new_record": False,
-            "story_stars": stars,
+            "story": True,
+            "completed": True,
             "story_level": self.story_level,
+            "story_stars": stars,
+            "story_progress": 1.0,
+            "story_time": self.story_elapsed,
+            "story_unlocked": newly_unlocked,
         }
 
         self.state = GameState.GAME_OVER
@@ -631,13 +720,7 @@ class Game:
             return
 
         if event.type == pygame.VIDEORESIZE:
-            # Just update the OS window size, internal logic stays unchanged
-            self.window_w = max(1, event.w)
-            self.window_h = max(1, event.h)
-            flags = pygame.RESIZABLE
-            if save_manager.is_fullscreen():
-                flags |= pygame.FULLSCREEN
-            self.window = pygame.display.set_mode((self.window_w, self.window_h), flags)
+            # The window is not resizable: ignore drags and keep the chosen size
             return
 
         ui_state = self.ui.state
@@ -819,16 +902,10 @@ class Game:
         elif action == "toggle_fullscreen":
             fs = save_manager.is_fullscreen()
             save_manager.set_fullscreen(not fs)
-            new_fs = save_manager.is_fullscreen()
-            flags = pygame.RESIZABLE
-            if new_fs:
-                flags |= pygame.FULLSCREEN
-                info = pygame.display.Info()
-                self.window_w = info.current_w
-                self.window_h = info.current_h
-            else:
-                self.window_w, self.window_h = self.virtual_w, self.virtual_h
-            self.window = pygame.display.set_mode((self.window_w, self.window_h), flags)
+            self.apply_window_settings(fullscreen=not fs)
+        elif action == "apply_resolution":
+            if not save_manager.is_fullscreen():
+                self.apply_window_settings(fullscreen=False)
 
     def _open_level_editor(self):
         """Open level editor (lazy import)."""
@@ -894,7 +971,10 @@ class Game:
             if self._level_editor:
                 self._level_editor.draw(self.screen)
 
-        self.achievement_manager.draw_notifications(self.screen, self.screen_width)
+        # Leave room for the story progress panel at the very top
+        notif_top = 44 if self.state == GameState.STORY_PLAYING else 10
+        self.achievement_manager.draw_notifications(self.screen, self.screen_width,
+                                                    top=notif_top)
 
         if save_manager.settings.get("show_fps", False):
             fps_font = font_manager.get_font(12)
@@ -996,8 +1076,59 @@ class Game:
         if self.booster_manager.has_any_booster():
             self._draw_booster_hud()
 
-        if self.state == GameState.STORY_PLAYING and self.story_finish_y:
-            self._draw_finish_line()
+        if self.state == GameState.STORY_PLAYING:
+            self._draw_story_progress()
+            if self.story_finish_y:
+                self._draw_finish_line()
+
+    def _draw_story_progress(self):
+        """Chapter name + progress bar shown at the top during story mode."""
+        from localization import get_text
+        from story_mode import get_chapter
+
+        chapter = get_chapter(self.story_level or 1)
+        title = get_text(chapter["title_key"])
+        percent = int(round(self.story_progress * 100))
+
+        panel_w = 200
+        panel_h = 34
+        panel_x = self.screen_width // 2 - panel_w // 2
+        panel_y = 4
+
+        panel = create_surface_with_alpha(panel_w, panel_h)
+        pygame.draw.rect(panel, (20, 22, 32, 190), (0, 0, panel_w, panel_h),
+                         border_radius=8)
+        self.screen.blit(panel, (panel_x, panel_y))
+
+        title_font = font_manager.get_bold_font(10)
+        max_title_w = panel_w - 48
+        while title and title_font.render(title, True, (255, 255, 255)).get_width() > max_title_w:
+            title = title[:-2]
+        title_surf = title_font.render(title, True, (215, 220, 235))
+        self.screen.blit(title_surf, (panel_x + 8, panel_y + 4))
+
+        pct_surf = font_manager.get_mono_font(11).render(f"{percent}%", True,
+                                                         (255, 215, 0))
+        self.screen.blit(pct_surf, (panel_x + panel_w - pct_surf.get_width() - 8,
+                                    panel_y + 3))
+
+        bar_x = panel_x + 8
+        bar_y = panel_y + 21
+        bar_w = panel_w - 16
+        bar_h = 7
+        pygame.draw.rect(self.screen, (55, 58, 76), (bar_x, bar_y, bar_w, bar_h),
+                         border_radius=3)
+        fill_w = int(bar_w * self.story_progress)
+        if fill_w > 0:
+            # Green -> gold as you get closer to the top
+            color = (90, 210, 120) if self.story_progress < 0.5 else (255, 205, 70)
+            pygame.draw.rect(self.screen, color, (bar_x, bar_y, fill_w, bar_h),
+                             border_radius=3)
+
+        # Half-way marker: the threshold that unlocks the next chapter
+        marker_x = bar_x + int(bar_w * 0.5)
+        pygame.draw.line(self.screen, (235, 235, 245),
+                         (marker_x, bar_y - 1), (marker_x, bar_y + bar_h + 1))
 
     def _draw_booster_hud(self):
         """Draw booster slots at bottom of screen."""

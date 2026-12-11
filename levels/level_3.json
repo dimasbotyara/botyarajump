@@ -1,320 +1,1273 @@
 {
-  "name": "Level 3 - Now You See Me",
-  "author": "botyarajump",
-  "version": 1,
-  "height": 7000,
-  "grid_size": 32,
-  "background_theme": "night",
-  "platforms": [
-    {
-      "type": "normal",
-      "x": 5,
-      "y": 145,
-      "width": 3
-    },
-    {
-      "type": "disappearing",
-      "x": 1,
-      "y": 141,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 5,
-      "y": 138,
-      "width": 2
-    },
-    {
-      "type": "breakable",
-      "x": 9,
-      "y": 135,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 4,
-      "y": 132,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 8,
-      "y": 129,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 3,
-      "y": 126,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 7,
-      "y": 123,
-      "width": 2
-    },
-    {
-      "type": "breakable",
-      "x": 2,
-      "y": 120,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 6,
-      "y": 117,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 1,
-      "y": 114,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 5,
-      "y": 111,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 9,
-      "y": 108,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 4,
-      "y": 105,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 8,
-      "y": 102,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 3,
-      "y": 99,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 7,
-      "y": 96,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 2,
-      "y": 93,
-      "width": 2
-    },
-    {
-      "type": "breakable",
-      "x": 6,
-      "y": 90,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 1,
-      "y": 87,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 5,
-      "y": 84,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 9,
-      "y": 81,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 4,
-      "y": 78,
-      "width": 2
-    },
-    {
-      "type": "breakable",
-      "x": 8,
-      "y": 75,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 3,
-      "y": 72,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 7,
-      "y": 69,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 2,
-      "y": 66,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 6,
-      "y": 63,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 1,
-      "y": 60,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 5,
-      "y": 57,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 9,
-      "y": 54,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 4,
-      "y": 51,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 8,
-      "y": 48,
-      "width": 2
-    },
-    {
-      "type": "breakable",
-      "x": 3,
-      "y": 45,
-      "width": 2
-    },
-    {
-      "type": "disappearing",
-      "x": 7,
-      "y": 42,
-      "width": 2
-    },
-    {
-      "type": "normal",
-      "x": 2,
-      "y": 39,
-      "width": 2
-    }
-  ],
-  "enemies": [
-    {
-      "type": "bat",
-      "x": 4,
-      "y": 130
-    },
-    {
-      "type": "bat",
-      "x": 5,
-      "y": 109
-    },
-    {
-      "type": "bat",
-      "x": 6,
-      "y": 88
-    },
-    {
-      "type": "bat",
-      "x": 7,
-      "y": 67
-    },
-    {
-      "type": "bat",
-      "x": 8,
-      "y": 46
-    }
-  ],
-  "coins": [
-    {
-      "x": 1,
-      "y": 139
-    },
-    {
-      "x": 4,
-      "y": 130
-    },
-    {
-      "x": 7,
-      "y": 121
-    },
-    {
-      "x": 1,
-      "y": 112
-    },
-    {
-      "x": 4,
-      "y": 103
-    },
-    {
-      "x": 7,
-      "y": 94
-    },
-    {
-      "x": 1,
-      "y": 85
-    },
-    {
-      "x": 4,
-      "y": 76
-    },
-    {
-      "x": 7,
-      "y": 67
-    },
-    {
-      "x": 1,
-      "y": 58
-    },
-    {
-      "x": 4,
-      "y": 49
-    },
-    {
-      "x": 7,
-      "y": 40
-    }
-  ],
-  "powerups": [
-    {
-      "type": "jetpack",
-      "x": 5,
-      "y": 80
-    }
-  ],
-  "start": {
-    "x": 6,
-    "y": 144
+ "name": "Chapter 3",
+ "author": "botyarajump",
+ "version": 2,
+ "grid_size": 1,
+ "background_theme": "night",
+ "height": 10350,
+ "platforms": [
+  {
+   "type": "normal",
+   "x": 192,
+   "y": 750,
+   "width": 96,
+   "is_start": true
   },
-  "finish_y": 41,
-  "star_scores": [
-    500,
-    1000,
-    2000
-  ]
+  {
+   "type": "normal",
+   "x": 111,
+   "y": 687,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 54,
+   "y": 623,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 36,
+   "y": 563,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 97,
+   "y": 488,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": 425,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": 354,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 86,
+   "y": 279,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 133,
+   "y": 207,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 248,
+   "y": 132,
+   "width": 64,
+   "range": 4,
+   "speed": 2.0
+  },
+  {
+   "type": "moving",
+   "x": 159,
+   "y": 67,
+   "width": 64,
+   "range": 4,
+   "speed": 1.6
+  },
+  {
+   "type": "normal",
+   "x": 140,
+   "y": 4,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 137,
+   "y": -69,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 30,
+   "y": -139,
+   "width": 96
+  },
+  {
+   "type": "moving",
+   "x": 16,
+   "y": -210,
+   "width": 64,
+   "range": 3,
+   "speed": 1.6
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -278,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 128,
+   "y": -356,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 218,
+   "y": -440,
+   "width": 64,
+   "range": 4,
+   "speed": 2.0
+  },
+  {
+   "type": "normal",
+   "x": 274,
+   "y": -512,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 284,
+   "y": -600,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 379,
+   "y": -664,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -746,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 348,
+   "y": -831,
+   "width": 64,
+   "range": 3,
+   "speed": 1.9
+  },
+  {
+   "type": "breakable",
+   "x": 365,
+   "y": -897,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 256,
+   "y": -983,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 359,
+   "y": -1045,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 319,
+   "y": -1102,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 400,
+   "y": -1189,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 333,
+   "y": -1277,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 368,
+   "y": -1334,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 353,
+   "y": -1410,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 291,
+   "y": -1498,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 277,
+   "y": -1573,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 346,
+   "y": -1654,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 251,
+   "y": -1722,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 330,
+   "y": -1800,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 290,
+   "y": -1871,
+   "width": 64,
+   "range": 4,
+   "speed": 2.1
+  },
+  {
+   "type": "normal",
+   "x": 327,
+   "y": -1943,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -2019,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -2076,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 336,
+   "y": -2160,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -2228,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 400,
+   "y": -2290,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 395,
+   "y": -2375,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 345,
+   "y": -2454,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 227,
+   "y": -2517,
+   "width": 96
+  },
+  {
+   "type": "spring",
+   "x": 188,
+   "y": -2591,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 138,
+   "y": -2660,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 18,
+   "y": -2743,
+   "width": 64,
+   "range": 3,
+   "speed": 2.3
+  },
+  {
+   "type": "normal",
+   "x": 103,
+   "y": -2814,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 204,
+   "y": -2892,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 184,
+   "y": -2955,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 180,
+   "y": -3031,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 205,
+   "y": -3090,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 215,
+   "y": -3155,
+   "width": 64,
+   "range": 4,
+   "speed": 2.4
+  },
+  {
+   "type": "normal",
+   "x": 324,
+   "y": -3219,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 331,
+   "y": -3307,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 232,
+   "y": -3390,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 223,
+   "y": -3473,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 117,
+   "y": -3547,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 82,
+   "y": -3612,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 34,
+   "y": -3694,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 144,
+   "y": -3764,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 203,
+   "y": -3841,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 150,
+   "y": -3902,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 48,
+   "y": -3975,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4059,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4129,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 50,
+   "y": -4192,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 16,
+   "y": -4249,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 16,
+   "y": -4332,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4392,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 70,
+   "y": -4449,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4519,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4589,
+   "width": 96
+  },
+  {
+   "type": "spring",
+   "x": 16,
+   "y": -4654,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 85,
+   "y": -4732,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -4795,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -4862,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 102,
+   "y": -4928,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -4988,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -5058,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 65,
+   "y": -5115,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -5196,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 16,
+   "y": -5282,
+   "width": 64,
+   "range": 3,
+   "speed": 1.7
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -5341,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 115,
+   "y": -5412,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 198,
+   "y": -5468,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 230,
+   "y": -5525,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 325,
+   "y": -5599,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 384,
+   "y": -5671,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 400,
+   "y": -5730,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 341,
+   "y": -5786,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -5849,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 400,
+   "y": -5911,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 287,
+   "y": -5971,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 352,
+   "y": -6055,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 255,
+   "y": -6140,
+   "width": 96
+  },
+  {
+   "type": "breakable",
+   "x": 285,
+   "y": -6200,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 297,
+   "y": -6273,
+   "width": 64
+  },
+  {
+   "type": "spring",
+   "x": 214,
+   "y": -6338,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 139,
+   "y": -6399,
+   "width": 96
+  },
+  {
+   "type": "moving",
+   "x": 31,
+   "y": -6481,
+   "width": 64,
+   "range": 3,
+   "speed": 2.0
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -6566,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 16,
+   "y": -6643,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 70,
+   "y": -6728,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 168,
+   "y": -6806,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 124,
+   "y": -6891,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 79,
+   "y": -6956,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -7015,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -7080,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 53,
+   "y": -7162,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 16,
+   "y": -7231,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 38,
+   "y": -7319,
+   "width": 96
+  },
+  {
+   "type": "moving",
+   "x": 16,
+   "y": -7387,
+   "width": 64,
+   "range": 3,
+   "speed": 1.6
+  },
+  {
+   "type": "normal",
+   "x": 79,
+   "y": -7458,
+   "width": 96
+  },
+  {
+   "type": "breakable",
+   "x": 48,
+   "y": -7541,
+   "width": 64
+  },
+  {
+   "type": "disappearing",
+   "x": 16,
+   "y": -7608,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 135,
+   "y": -7672,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 114,
+   "y": -7742,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 45,
+   "y": -7802,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 20,
+   "y": -7861,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -7948,
+   "width": 64
+  },
+  {
+   "type": "moving",
+   "x": 119,
+   "y": -8034,
+   "width": 64,
+   "range": 4,
+   "speed": 2.3
+  },
+  {
+   "type": "moving",
+   "x": 224,
+   "y": -8100,
+   "width": 64,
+   "range": 3,
+   "speed": 1.8
+  },
+  {
+   "type": "moving",
+   "x": 247,
+   "y": -8176,
+   "width": 64,
+   "range": 4,
+   "speed": 2.1
+  },
+  {
+   "type": "disappearing",
+   "x": 254,
+   "y": -8251,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 254,
+   "y": -8312,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 234,
+   "y": -8380,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 119,
+   "y": -8464,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 71,
+   "y": -8536,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 161,
+   "y": -8622,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 165,
+   "y": -8691,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 141,
+   "y": -8750,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 41,
+   "y": -8825,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -8884,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 59,
+   "y": -8961,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 16,
+   "y": -9028,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 107,
+   "y": -9091,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 88,
+   "y": -9153,
+   "width": 96
+  },
+  {
+   "type": "normal",
+   "x": 65,
+   "y": -9235,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 68,
+   "y": -9306,
+   "width": 96
+  },
+  {
+   "type": "breakable",
+   "x": 16,
+   "y": -9392,
+   "width": 64
+  },
+  {
+   "type": "breakable",
+   "x": 110,
+   "y": -9466,
+   "width": 64
+  },
+  {
+   "type": "normal",
+   "x": 110,
+   "y": -9576,
+   "width": 96,
+   "is_finish": true
+  }
+ ],
+ "enemies": [
+  {
+   "type": "slug",
+   "x": 260,
+   "y": 52
+  },
+  {
+   "type": "red_ball",
+   "x": 230,
+   "y": -520
+  },
+  {
+   "type": "bat",
+   "x": 371,
+   "y": -1125
+  },
+  {
+   "type": "bat",
+   "x": 358,
+   "y": -1734
+  },
+  {
+   "type": "red_ball",
+   "x": 412,
+   "y": -2308
+  },
+  {
+   "type": "bat",
+   "x": 131,
+   "y": -2894
+  },
+  {
+   "type": "slug",
+   "x": 244,
+   "y": -3470
+  },
+  {
+   "type": "ghost",
+   "x": 76,
+   "y": -4055
+  },
+  {
+   "type": "red_ball",
+   "x": 28,
+   "y": -4599
+  },
+  {
+   "type": "red_ball",
+   "x": 28,
+   "y": -5138
+  },
+  {
+   "type": "ghost",
+   "x": 337,
+   "y": -5679
+  },
+  {
+   "type": "ghost",
+   "x": 283,
+   "y": -6220
+  },
+  {
+   "type": "ghost",
+   "x": 82,
+   "y": -6808
+  },
+  {
+   "type": "red_ball",
+   "x": 66,
+   "y": -7399
+  },
+  {
+   "type": "ghost",
+   "x": 32,
+   "y": -7941
+  },
+  {
+   "type": "slug",
+   "x": 131,
+   "y": -8544
+  },
+  {
+   "type": "slug",
+   "x": 28,
+   "y": -9108
+  }
+ ],
+ "coins": [
+  {
+   "x": 120,
+   "y": 442
+  },
+  {
+   "x": 55,
+   "y": 379
+  },
+  {
+   "x": 39,
+   "y": 308
+  },
+  {
+   "x": 156,
+   "y": 161
+  },
+  {
+   "x": 271,
+   "y": 86
+  },
+  {
+   "x": 39,
+   "y": -324
+  },
+  {
+   "x": 151,
+   "y": -402
+  },
+  {
+   "x": 241,
+   "y": -486
+  },
+  {
+   "x": 307,
+   "y": -646
+  },
+  {
+   "x": 279,
+   "y": -1029
+  },
+  {
+   "x": 382,
+   "y": -1091
+  },
+  {
+   "x": 423,
+   "y": -1235
+  },
+  {
+   "x": 376,
+   "y": -1456
+  },
+  {
+   "x": 300,
+   "y": -1619
+  },
+  {
+   "x": 369,
+   "y": -1700
+  },
+  {
+   "x": 274,
+   "y": -1768
+  },
+  {
+   "x": 353,
+   "y": -1846
+  },
+  {
+   "x": 423,
+   "y": -2065
+  },
+  {
+   "x": 142,
+   "y": -2860
+  },
+  {
+   "x": 207,
+   "y": -3001
+  },
+  {
+   "x": 39,
+   "y": -4175
+  },
+  {
+   "x": 39,
+   "y": -4295
+  },
+  {
+   "x": 39,
+   "y": -4438
+  },
+  {
+   "x": 93,
+   "y": -4495
+  },
+  {
+   "x": 39,
+   "y": -4700
+  },
+  {
+   "x": 125,
+   "y": -4974
+  },
+  {
+   "x": 39,
+   "y": -5104
+  },
+  {
+   "x": 221,
+   "y": -5514
+  },
+  {
+   "x": 253,
+   "y": -5571
+  },
+  {
+   "x": 364,
+   "y": -5832
+  },
+  {
+   "x": 423,
+   "y": -5895
+  },
+  {
+   "x": 320,
+   "y": -6319
+  },
+  {
+   "x": 237,
+   "y": -6384
+  },
+  {
+   "x": 178,
+   "y": -6445
+  },
+  {
+   "x": 54,
+   "y": -6527
+  },
+  {
+   "x": 39,
+   "y": -6612
+  },
+  {
+   "x": 39,
+   "y": -6689
+  },
+  {
+   "x": 118,
+   "y": -7002
+  },
+  {
+   "x": 77,
+   "y": -7365
+  },
+  {
+   "x": 39,
+   "y": -7433
+  },
+  {
+   "x": 39,
+   "y": -7654
+  },
+  {
+   "x": 158,
+   "y": -7718
+  },
+  {
+   "x": 137,
+   "y": -7788
+  },
+  {
+   "x": 68,
+   "y": -7848
+  },
+  {
+   "x": 277,
+   "y": -8297
+  },
+  {
+   "x": 273,
+   "y": -8426
+  },
+  {
+   "x": 164,
+   "y": -8796
+  },
+  {
+   "x": 39,
+   "y": -8930
+  },
+  {
+   "x": 82,
+   "y": -9007
+  },
+  {
+   "x": 39,
+   "y": -9074
+  },
+  {
+   "x": 88,
+   "y": -9281
+  },
+  {
+   "x": 39,
+   "y": -9438
+  },
+  {
+   "x": 142,
+   "y": -9616
+  },
+  {
+   "x": 142,
+   "y": -9650
+  },
+  {
+   "x": 142,
+   "y": -9684
+  }
+ ],
+ "powerups": [
+  {
+   "type": "magnet",
+   "x": 238,
+   "y": -484
+  },
+  {
+   "type": "blaster",
+   "x": 366,
+   "y": -1698
+  },
+  {
+   "type": "blaster",
+   "x": 139,
+   "y": -2858
+  },
+  {
+   "type": "magnet",
+   "x": 84,
+   "y": -4019
+  },
+  {
+   "type": "shield",
+   "x": 36,
+   "y": -5102
+  },
+  {
+   "type": "blaster",
+   "x": 291,
+   "y": -6184
+  },
+  {
+   "type": "shield",
+   "x": 74,
+   "y": -7363
+  },
+  {
+   "type": "magnet",
+   "x": 139,
+   "y": -8508
+  }
+ ],
+ "finish_y": -9576,
+ "star_scores": [
+  900,
+  1600,
+  2500
+ ],
+ "meta": {
+  "chapter": 3,
+  "seconds": 90,
+  "title_key": "story_ch3_title",
+  "desc_key": "story_ch3_desc"
+ }
 }

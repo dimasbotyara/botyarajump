@@ -18,6 +18,7 @@ from utils import (
 )
 from platforms import Platform
 from enemies import Enemy
+from icons import icons
 
 
 class EditorTool:
@@ -116,6 +117,10 @@ class LevelEditor:
         self.screen_width = screen_width
         self.screen_height = screen_height
 
+        # Layout metrics
+        self.top_h = 42
+        self.status_h = 22
+
         # Grid settings
         self.grid_size = 32
         self.grid_width = screen_width // self.grid_size + 2
@@ -149,7 +154,7 @@ class LevelEditor:
         self.editing_name = False
 
         # Toolbar
-        self.toolbar_width = 120
+        self.toolbar_width = 132
         self.toolbar_scroll = 0
         self.toolbar_max_scroll = 0
 
@@ -170,13 +175,24 @@ class LevelEditor:
         self.message = ""
         self.message_timer = 0
 
+        # Undo history (snapshots of the object list)
+        self.undo_stack = []
+        self.max_undo = 40
+
+        # Help overlay
+        self.show_help = False
+
+        # Width used for newly placed platforms
+        self.brush_width = 2
+
         # Button rects (computed during draw)
         self._button_rects = {}
         self._tool_rects = {}
 
     def _recalc_scroll_bounds(self):
         """Recalculate scroll limits."""
-        self.max_scroll_y = max(0, self.grid_height * self.grid_size - (self.screen_height - 40))
+        self.max_scroll_y = max(0, self.grid_height * self.grid_size
+                                 - (self.screen_height - self.top_h - self.status_h))
         self.min_scroll = 0
 
     def reset(self):
@@ -215,9 +231,24 @@ class LevelEditor:
                     self.level_name += event.unicode
                 return None
 
+            mods = pygame.key.get_mods() | getattr(event, "mod", 0)
+
+            if event.key == pygame.K_F1 or event.key == pygame.K_h:
+                self.show_help = not self.show_help
+                return None
             if event.key == pygame.K_ESCAPE:
+                if self.show_help:
+                    self.show_help = False
+                    return None
                 return "back"
-            elif event.key == pygame.K_s and pygame.key.get_mods() & pygame.KMOD_CTRL:
+
+            if event.key == pygame.K_z and mods & pygame.KMOD_CTRL:
+                self.undo()
+            elif event.key == pygame.K_LEFTBRACKET:
+                self._change_width(-1)
+            elif event.key == pygame.K_RIGHTBRACKET:
+                self._change_width(1)
+            elif event.key == pygame.K_s and mods & pygame.KMOD_CTRL:
                 self._save_level()
             elif event.key == pygame.K_DELETE or event.key == pygame.K_BACKSPACE:
                 if self.selected_object:
@@ -249,6 +280,15 @@ class LevelEditor:
         elif event.type == pygame.MOUSEBUTTONDOWN:
             mx, my = event.pos
 
+            if self.show_help:
+                for btn_name, btn_rect in self._button_rects.items():
+                    if btn_name == "help_close" and btn_rect.collidepoint(mx, my):
+                        self.show_help = False
+                        return None
+                # Clicking anywhere else also closes the cheat sheet
+                self.show_help = False
+                return None
+
             # Middle mouse drag scroll
             if event.button == 2:
                 self._middle_mouse_dragging = True
@@ -274,9 +314,9 @@ class LevelEditor:
 
             # Editor area
             editor_x = mx - self.toolbar_width
-            if editor_x >= 0 and my >= 40:
+            if editor_x >= 0 and my >= self.top_h:
                 gx = editor_x // self.grid_size
-                gy = (my - 40 + int(self.scroll_y)) // self.grid_size
+                gy = (my - self.top_h + int(self.scroll_y)) // self.grid_size
 
                 if event.button == 1:  # Left click
                     if self.current_tool == EditorTool.ERASER:
@@ -321,9 +361,9 @@ class LevelEditor:
                 return None
 
             editor_x = mx - self.toolbar_width
-            if editor_x >= 0 and my >= 40:
+            if editor_x >= 0 and my >= self.top_h:
                 self.mouse_grid_x = editor_x // self.grid_size
-                self.mouse_grid_y = (my - 40 + int(self.scroll_y)) // self.grid_size
+                self.mouse_grid_y = (my - self.top_h + int(self.scroll_y)) // self.grid_size
                 self.mouse_in_editor = True
 
                 # Drag painting
@@ -354,10 +394,26 @@ class LevelEditor:
         elif btn_name == "test":
             return "test"
         elif btn_name == "clear":
+            self._snapshot()
             self.objects.clear()
             self.selected_object = None
             self.message = "Cleared!"
             self.message_timer = 1.5
+        elif btn_name == "undo":
+            self.undo()
+        elif btn_name == "help":
+            self.show_help = not self.show_help
+        elif btn_name == "wider":
+            self._change_width(1)
+        elif btn_name == "narrower":
+            self._change_width(-1)
+        elif btn_name == "delete_sel":
+            if self.selected_object in self.objects:
+                self._snapshot()
+                self.objects.remove(self.selected_object)
+            self.selected_object = None
+        elif btn_name == "help_close":
+            self.show_help = False
         elif btn_name == "export":
             data = self.export_level_data()
             if data:
@@ -372,12 +428,46 @@ class LevelEditor:
             if text:
                 try:
                     data = json.loads(text)
+                    self._snapshot()
                     self._import_level_data(data)
                     self.message = get_text("editor_imported")
                 except Exception:
                     self.message = get_text("editor_import_error")
                 self.message_timer = 2.0
         return None
+
+    # ------------------------------------------------------------------
+    # Undo
+    # ------------------------------------------------------------------
+
+    def _snapshot(self):
+        """Store the current object list so the action can be undone."""
+        snap = [(o.obj_type, o.grid_x, o.grid_y, dict(o.properties))
+                for o in self.objects]
+        self.undo_stack.append(snap)
+        if len(self.undo_stack) > self.max_undo:
+            self.undo_stack.pop(0)
+
+    def undo(self):
+        """Restore the previous state."""
+        if not self.undo_stack:
+            self.message = get_text("editor_nothing_to_undo")
+            self.message_timer = 1.5
+            return
+        snap = self.undo_stack.pop()
+        self.objects = [PlacedObject(t, gx, gy, **props) for t, gx, gy, props in snap]
+        self.selected_object = None
+        self.message = get_text("editor_undo")
+        self.message_timer = 1.2
+
+    def _change_width(self, delta):
+        """Grow/shrink the selected platform (or the brush width)."""
+        target = self.selected_object
+        if target and target.obj_type.startswith("platform"):
+            width = target.properties.get("width", 2) + delta
+            target.properties["width"] = max(1, min(12, width))
+            return
+        self.brush_width = max(1, min(12, self.brush_width + delta))
 
     def _place_at_grid(self, gx, gy):
         """Place current tool at grid position."""
@@ -386,6 +476,7 @@ class LevelEditor:
                 if obj.obj_type == self.current_tool:
                     return
 
+        self._snapshot()
         self._place_object(self.current_tool, gx, gy)
 
     def _place_object(self, tool, gx, gy, **kwargs):
@@ -394,7 +485,7 @@ class LevelEditor:
 
         if tool.startswith("platform"):
             if "width" not in properties:
-                properties["width"] = 2
+                properties["width"] = self.brush_width
         if tool == EditorTool.PLATFORM_MOVING:
             if "range" not in properties:
                 properties["range"] = 4
@@ -406,6 +497,9 @@ class LevelEditor:
 
     def _erase_at(self, gx, gy):
         """Erase objects at grid position."""
+        if not any(self._object_at(obj, gx, gy) for obj in self.objects):
+            return
+        self._snapshot()
         self.objects = [
             obj for obj in self.objects
             if not self._object_at(obj, gx, gy)
@@ -482,6 +576,7 @@ class LevelEditor:
             "coins": coins,
             "powerups": powerups,
             "start": {"x": self.start_pos[0], "y": self.start_pos[1]},
+            "finish": {"x": self.finish_pos[0], "y": self.finish_pos[1]},
             "finish_y": self.finish_pos[1],
             "star_scores": [500, 1000, 2000]
         }
@@ -520,7 +615,9 @@ class LevelEditor:
         start = data.get("start", {})
         self.start_pos = (start.get("x", self.grid_width // 2),
                           start.get("y", self.grid_height - 3))
-        self.finish_pos = (self.grid_width // 2, data.get("finish_y", 5))
+        finish = data.get("finish", {})
+        self.finish_pos = (finish.get("x", self.grid_width // 2),
+                           finish.get("y", data.get("finish_y", 5)))
 
         # Scroll to start position
         self.target_scroll_y = max(0, self.start_pos[1] * self.grid_size - self.screen_height // 2)
@@ -568,6 +665,10 @@ class LevelEditor:
         # Scroll indicator
         self._draw_scroll_indicator(surface)
 
+        # Help overlay (on top of everything)
+        if self.show_help:
+            self._draw_help(surface)
+
         # Message
         if self.message_timer > 0 and self.message:
             alpha = min(255, int(self.message_timer * 255))
@@ -579,104 +680,236 @@ class LevelEditor:
             surface.blit(msg_surf, msg_rect)
 
     def _draw_top_bar(self, surface):
-        """Draw top button bar."""
-        bar_h = 38
-        pygame.draw.rect(surface, (35, 35, 55), (0, 0, self.screen_width, bar_h))
+        """Draw the top action bar."""
+        bar_h = self.top_h
+        pygame.draw.rect(surface, (32, 33, 50), (0, 0, self.screen_width, bar_h))
+        pygame.draw.line(surface, (60, 62, 88), (0, bar_h - 1),
+                         (self.screen_width, bar_h - 1))
 
         mx, my = pygame.mouse.get_pos()
-        x = 5
-        btn_h = 28
-        btn_y = 5
+        btn_h = 30
+        btn_y = (bar_h - btn_h) // 2
+        x = 4
 
         self._button_rects = {}
 
         buttons = [
-            ("back", get_text("menu_back"), 65, (80, 80, 100)),
-            ("save", get_text("editor_save"), 60, (60, 120, 60)),
-            ("test", get_text("editor_test"), 55, (120, 100, 40)),
-            ("clear", get_text("editor_clear"), 55, (140, 60, 60)),
-            ("export", get_text("editor_export"), 65, (80, 80, 120)),
-            ("import", get_text("editor_import"), 65, (80, 100, 80)),
+            ("back", "arrow-left", 38, (92, 60, 60)),
+            ("undo", "undo-2", 34, (70, 74, 100)),
+            ("save", "save", 34, (52, 120, 62)),
+            ("test", "play", 38, (150, 112, 40)),
+            ("export", "upload", 34, (76, 78, 120)),
+            ("import", "download", 34, (70, 100, 84)),
+            ("clear", "eraser", 34, (130, 60, 60)),
+            ("help", "circle-help", 34, (70, 74, 100)),
         ]
 
-        for btn_id, label, btn_w, color in buttons:
+        for btn_id, icon_name, btn_w, color in buttons:
             rect = pygame.Rect(x, btn_y, btn_w, btn_h)
             hover = rect.collidepoint(mx, my)
-            draw_button(surface, label, font_manager.get_font(11),
-                        (x, btn_y, btn_w, btn_h), color, hover=hover, border_radius=5)
+            bg = lighten_color(color, 1.25) if hover else color
+            draw_rounded_rect(surface, bg, rect, 6)
+            icons.draw(surface, icon_name, (rect.centerx - 9, rect.centery - 9),
+                       18, (240, 240, 250), center=False)
             self._button_rects[btn_id] = rect
-            x += btn_w + 4
+            x += btn_w + 3
 
         # Level name
-        name_x = x + 10
-        name_font = font_manager.get_font(14)
+        name_x = x + 6
+        name_w = self.screen_width - name_x - 6
+        name_font = font_manager.get_bold_font(12)
+        name_rect = pygame.Rect(name_x, btn_y, name_w, btn_h)
+        pygame.draw.rect(surface, (52, 54, 74), name_rect, border_radius=6)
+        if self.editing_name:
+            pygame.draw.rect(surface, (255, 200, 100), name_rect, width=2,
+                             border_radius=6)
+
         name_text = self.level_name
         if self.editing_name:
             name_text += "|"
-        name_color = (255, 200, 100) if self.editing_name else (200, 200, 220)
+        name_surf = name_font.render(name_text, True, (255, 255, 255))
+        while name_text and name_surf.get_width() > name_w - 14:
+            name_text = name_text[1:]
+            name_surf = name_font.render(name_text, True, (255, 255, 255))
+        name_color = (255, 205, 110) if self.editing_name else (205, 208, 225)
         name_surf = name_font.render(name_text, True, name_color)
-        self._name_rect = pygame.Rect(name_x, btn_y,
-                                       max(100, name_surf.get_width() + 20), btn_h)
-        pygame.draw.rect(surface, (50, 50, 70), self._name_rect, border_radius=4)
-        surface.blit(name_surf, (name_x + 5, btn_y + 5))
+        surface.blit(name_surf, (name_x + 7, btn_y + btn_h // 2 - name_surf.get_height() // 2))
+        self._name_rect = name_rect
 
     def _draw_toolbar(self, surface):
-        """Draw tool selection toolbar."""
-        toolbar_rect = pygame.Rect(0, 38, self.toolbar_width, self.screen_height - 38)
-        pygame.draw.rect(surface, (35, 35, 55), toolbar_rect)
+        """Draw the tool palette (two columns, scrollable)."""
+        toolbar_rect = pygame.Rect(0, self.top_h, self.toolbar_width,
+                                    self.screen_height - self.top_h)
+        pygame.draw.rect(surface, (32, 33, 50), toolbar_rect)
+        pygame.draw.line(surface, (60, 62, 88),
+                         (self.toolbar_width - 1, self.top_h),
+                         (self.toolbar_width - 1, self.screen_height))
 
         mx, my = pygame.mouse.get_pos()
-        y = 42 - int(self.toolbar_scroll)
-        btn_size = 28
+        clickable_top = self.top_h
+        clickable_bottom = self.screen_height - self.status_h
+
+        y = clickable_top + 4 - int(self.toolbar_scroll)
+        btn_w = 60
+        btn_h = 26
         pad = 3
 
         self._tool_rects = {}
-        tool_font = font_manager.get_font(9)
+        label_font = font_manager.get_font(9)
+        cat_font = font_manager.get_bold_font(9)
+
+        category_icons = {
+            "Platforms": "layers",
+            "Enemies": "skull",
+            "Items": "coins",
+            "Special": "flag",
+        }
 
         for cat_name, tools in TOOL_CATEGORIES:
-            cat_font = font_manager.get_font(10)
-            cat_surf = cat_font.render(cat_name, True, (140, 140, 160))
-            if 38 < y < self.screen_height:
-                surface.blit(cat_surf, (5, y))
-            y += 16
+            cat_icon = category_icons.get(cat_name, "layers")
+            if clickable_top < y < clickable_bottom:
+                icons.draw(surface, cat_icon, (6, y + 2), 11, (140, 145, 172))
+                cat_surf = cat_font.render(cat_name.upper(), True, (140, 145, 172))
+                surface.blit(cat_surf, (21, y + 2))
+            y += 15
 
             col = 0
             for tool_id, tool_name, tool_color in tools:
-                tx = 4 + col * (btn_size + pad)
-                if 38 < y + btn_size < self.screen_height and y > 38:
-                    rect = pygame.Rect(tx, y, btn_size, btn_size)
+                tx = 4 + col * (btn_w + pad)
+                if clickable_top < y and y + btn_h < clickable_bottom:
+                    rect = pygame.Rect(tx, y, btn_w, btn_h)
                     is_selected = self.current_tool == tool_id
                     hover = rect.collidepoint(mx, my)
 
+                    bg = lighten_color(tool_color, 1.3) if hover else tool_color
+                    draw_rounded_rect(surface, bg, rect, 4)
                     if is_selected:
-                        pygame.draw.rect(surface, (255, 255, 100),
-                                          rect.inflate(4, 4), border_radius=4)
-                    bg = lighten_color(tool_color, 1.2) if hover else tool_color
-                    pygame.draw.rect(surface, bg, rect, border_radius=3)
+                        pygame.draw.rect(surface, (255, 220, 90), rect, width=2,
+                                         border_radius=4)
 
-                    label = tool_font.render(tool_name[:4], True, (255, 255, 255))
-                    label_rect = label.get_rect(center=rect.center)
-                    surface.blit(label, label_rect)
+                    label = label_font.render(tool_name, True, (22, 22, 28))
+                    surface.blit(label, (rect.x + 6, rect.centery - label.get_height() // 2))
 
                     self._tool_rects[tool_id] = rect
 
                 col += 1
-                if col >= 3:
+                if col >= 2:
                     col = 0
-                    y += btn_size + pad
+                    y += btn_h + pad
 
             if col > 0:
-                y += btn_size + pad
-            y += 6
+                y += btn_h + pad
+            y += 5
 
-        self.toolbar_max_scroll = max(0, y + int(self.toolbar_scroll) - self.screen_height + 50)
+        self.toolbar_max_scroll = max(0, y + int(self.toolbar_scroll)
+                                      - clickable_bottom + 8)
+
+        # --- Brush / selection info at the bottom of the palette ---
+        info_y = clickable_bottom - 86
+        pygame.draw.line(surface, (60, 62, 88), (4, info_y - 4),
+                         (self.toolbar_width - 4, info_y - 4))
+        small = font_manager.get_font(9)
+
+        if self.selected_object:
+            obj = self.selected_object
+            title = small.render(get_text("editor_selected"), True, (255, 220, 120))
+            surface.blit(title, (6, info_y))
+            kind = obj.obj_type.replace("platform_", "").replace("enemy_", "")
+            kind = kind.replace("powerup_", "").replace("_", " ")
+            line = small.render(f"{kind} @ {obj.grid_x},{obj.grid_y}", True,
+                                (198, 202, 220))
+            surface.blit(line, (6, info_y + 12))
+            if obj.obj_type.startswith("platform"):
+                w_text = small.render(f"width: {obj.properties.get('width', 2)}",
+                                      True, (198, 202, 220))
+                surface.blit(w_text, (6, info_y + 24))
+                self._draw_small_button(surface, "narrower", 88, info_y + 22, 18, "minus")
+                self._draw_small_button(surface, "wider", 108, info_y + 22, 18, "plus")
+            self._draw_small_button(surface, "delete_sel", 6, info_y + 38, 110, None,
+                                    get_text("editor_delete"))
+        else:
+            title = small.render(get_text("editor_brush"), True, (150, 155, 180))
+            surface.blit(title, (6, info_y))
+            if self.current_tool.startswith("platform"):
+                w_text = small.render(f"width: {self.brush_width}", True, (205, 208, 225))
+                surface.blit(w_text, (6, info_y + 12))
+                self._draw_small_button(surface, "narrower", 88, info_y + 10, 18, "minus")
+                self._draw_small_button(surface, "wider", 110, info_y + 10, 18, "plus")
+                hint = small.render("[  ]", True, (120, 124, 148))
+                surface.blit(hint, (6, info_y + 26))
+            else:
+                hint = small.render(get_text("editor_pick_hint"), True, (120, 124, 148))
+                surface.blit(hint, (6, info_y + 12))
+
+    def _draw_small_button(self, surface, btn_id, x, y, w, icon_name, label=None):
+        """Small helper button used in the palette / properties panel."""
+        rect = pygame.Rect(x, y, w, 18)
+        mx, my = pygame.mouse.get_pos()
+        hover = rect.collidepoint(mx, my)
+        draw_rounded_rect(surface, (72, 76, 104) if hover else (54, 57, 80), rect, 4)
+        if icon_name:
+            icons.draw(surface, icon_name, (rect.centerx - 6, rect.centery - 6),
+                       12, (235, 238, 250), center=False)
+        if label:
+            font = font_manager.get_font(9)
+            lbl = font.render(label, True, (235, 238, 250))
+            surface.blit(lbl, (rect.x + 8, rect.centery - lbl.get_height() // 2))
+        self._button_rects[btn_id] = rect
+
+    def _draw_help(self, surface):
+        """Controls cheat-sheet overlay."""
+        overlay = create_surface_with_alpha(self.screen_width, self.screen_height)
+        overlay.fill((0, 0, 0, 190))
+        surface.blit(overlay, (0, 0))
+
+        panel = pygame.Rect(24, 110, self.screen_width - 48, 430)
+        draw_rounded_rect(surface, (34, 36, 54), panel, 12)
+        pygame.draw.rect(surface, (110, 120, 175), panel, width=2, border_radius=12)
+
+        title = font_manager.get_title_font(18).render(get_text("editor_help_title"),
+                                                       True, (255, 210, 110))
+        surface.blit(title, (panel.centerx - title.get_width() // 2, panel.y + 12))
+
+        lines = [
+            (get_text("editor_key_lmb"), get_text("editor_help_place")),
+            (get_text("editor_key_rmb"), get_text("editor_help_erase")),
+            (get_text("editor_key_mmb"), get_text("editor_help_pan")),
+            (get_text("editor_key_wheel"), get_text("editor_help_zoom")),
+            ("[ / ]", get_text("editor_help_width")),
+            ("Ctrl+Z", get_text("editor_help_undo")),
+            ("Ctrl+S", get_text("editor_help_save")),
+            ("DEL", get_text("editor_help_delete")),
+            ("W / S", get_text("editor_help_scroll")),
+            ("F1", get_text("editor_help_close")),
+        ]
+
+        key_font = font_manager.get_mono_font(11)
+        text_font = font_manager.get_font(11)
+        y = panel.y + 44
+        for keys, desc in lines:
+            key_surf = key_font.render(keys, True, (255, 210, 110))
+            surface.blit(key_surf, (panel.x + 18, y))
+            desc_surf = text_font.render(desc, True, (210, 215, 232))
+            surface.blit(desc_surf, (panel.x + 100, y))
+            y += 20
+
+        tip = font_manager.get_font(10).render(get_text("editor_help_tip"), True,
+                                               (150, 156, 185))
+        surface.blit(tip, (panel.centerx - tip.get_width() // 2, panel.bottom - 30))
+
+        btn = pygame.Rect(panel.centerx - 60, panel.bottom - 52, 120, 22)
+        draw_button(surface, get_text("editor_help_ok"),
+                    font_manager.get_bold_font(11),
+                    (btn.x, btn.y, btn.w, btn.h), (70, 120, 200),
+                    hover=btn.collidepoint(pygame.mouse.get_pos()), border_radius=6)
+        self._button_rects["help_close"] = btn
 
     def _draw_editor_area(self, surface):
         """Draw the main editor grid and objects."""
         editor_x = self.toolbar_width
         editor_w = self.screen_width - self.toolbar_width
-        editor_y = 38
-        editor_h = self.screen_height - editor_y
+        editor_y = self.top_h
+        editor_h = self.screen_height - editor_y - self.status_h
 
         # Clip
         clip_rect = pygame.Rect(editor_x, editor_y, editor_w, editor_h)
@@ -767,26 +1000,33 @@ class LevelEditor:
 
         surface.set_clip(None)
 
-        # Info bar at bottom
-        info_font = font_manager.get_font(11)
-        scroll_pct = int(self.scroll_y / max(1, self.max_scroll_y) * 100) if self.max_scroll_y > 0 else 0
-        info_text = (f"Objects: {len(self.objects)} | "
-                     f"Grid: ({self.mouse_grid_x}, {self.mouse_grid_y}) | "
-                     f"Scroll: {scroll_pct}% | "
-                     f"Tool: {self.current_tool.replace('_', ' ')}")
-        info_surf = info_font.render(info_text, True, (150, 150, 170))
-        info_bg = pygame.Rect(self.toolbar_width, self.screen_height - 20,
-                               self.screen_width - self.toolbar_width, 20)
-        pygame.draw.rect(surface, (30, 30, 45), info_bg)
-        surface.blit(info_surf, (self.toolbar_width + 5, self.screen_height - 18))
+        # Status bar at the bottom
+        status_y = self.screen_height - self.status_h
+        pygame.draw.rect(surface, (26, 27, 40),
+                         (0, status_y, self.screen_width, self.status_h))
+        pygame.draw.line(surface, (58, 60, 84), (0, status_y), (self.screen_width, status_y))
+
+        info_font = font_manager.get_mono_font(9)
+        scroll_pct = (int(self.scroll_y / max(1, self.max_scroll_y) * 100)
+                      if self.max_scroll_y > 0 else 100)
+        info_text = (f"{len(self.objects)} obj  |  "
+                     f"cell {self.mouse_grid_x},{self.mouse_grid_y}  |  "
+                     f"{scroll_pct}%")
+        info_surf = info_font.render(info_text, True, (150, 154, 180))
+        surface.blit(info_surf, (6, status_y + 5))
+
+        hint_surf = info_font.render(get_text("editor_status_hint"), True,
+                                     (108, 112, 140))
+        surface.blit(hint_surf, (self.screen_width - hint_surf.get_width() - 6,
+                                 status_y + 5))
 
     def _draw_scroll_indicator(self, surface):
         """Draw scroll position indicator on right edge."""
         if self.max_scroll_y <= 0:
             return
 
-        editor_y = 38
-        editor_h = self.screen_height - editor_y - 20
+        editor_y = self.top_h
+        editor_h = self.screen_height - editor_y - self.status_h
         indicator_x = self.screen_width - 8
 
         # Track
@@ -794,7 +1034,8 @@ class LevelEditor:
                           (indicator_x, editor_y, 6, editor_h), border_radius=3)
 
         # Thumb
-        view_ratio = (self.screen_height - 58) / (self.grid_height * self.grid_size)
+        view_ratio = (self.screen_height - self.top_h - self.status_h) / \
+            (self.grid_height * self.grid_size)
         view_ratio = min(1.0, view_ratio)
         thumb_h = max(20, int(editor_h * view_ratio))
 

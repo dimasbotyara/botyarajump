@@ -47,13 +47,26 @@ def get_backup_path():
 # Bundled resources path
 STORY_LEVELS_DIR = get_resource_path("levels")
 
-# Ensure user directories exist
-os.makedirs(CONFIG_DIR, exist_ok=True)
-os.makedirs(CUSTOM_LEVELS_DIR, exist_ok=True)
+# Ensure user directories exist (never crash on read-only environments)
+for _directory in (CONFIG_DIR, CUSTOM_LEVELS_DIR):
+    try:
+        os.makedirs(_directory, exist_ok=True)
+    except OSError:
+        pass
 
 # Screen defaults
 DEFAULT_WIDTH = 480
 DEFAULT_HEIGHT = 800
+
+# Selectable window sizes (all keep the 3:5 aspect ratio of the virtual screen,
+# so there is never any letterboxing; the game surface is always 480x800).
+WINDOW_RESOLUTIONS = [
+    (360, 600),
+    (480, 800),
+    (600, 1000),
+    (720, 1200),
+    (900, 1500),
+]
 
 # Physics defaults
 GRAVITY = 0.5
@@ -445,12 +458,31 @@ class SaveManager:
         self.save()
 
     def get_resolution(self):
+        """Window size. Falls back to the default if the saved value is odd."""
         res = self.settings.get("resolution", [DEFAULT_WIDTH, DEFAULT_HEIGHT])
-        return tuple(res)
+        try:
+            res = (int(res[0]), int(res[1]))
+        except (TypeError, ValueError, IndexError):
+            return (DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        return res
 
     def set_resolution(self, width, height):
-        self.settings["resolution"] = [width, height]
+        self.settings["resolution"] = [int(width), int(height)]
         self.save()
+
+    def get_resolution_index(self):
+        """Index of the current window size within WINDOW_RESOLUTIONS."""
+        current = self.get_resolution()
+        if current in WINDOW_RESOLUTIONS:
+            return WINDOW_RESOLUTIONS.index(current)
+        return WINDOW_RESOLUTIONS.index((DEFAULT_WIDTH, DEFAULT_HEIGHT))
+
+    def cycle_resolution(self, step=1):
+        """Switch to the next selectable window size and return it."""
+        index = (self.get_resolution_index() + step) % len(WINDOW_RESOLUTIONS)
+        width, height = WINDOW_RESOLUTIONS[index]
+        self.set_resolution(width, height)
+        return (width, height)
 
     def is_fullscreen(self):
         return self.settings.get("fullscreen", False)
@@ -557,8 +589,10 @@ class SaveManager:
         if key in self.story_progress["stars"]:
             if stars > self.story_progress["stars"][key]:
                 self.story_progress["stars"][key] = stars
+        # 6 means "everything completed" (used by the story achievements);
+        # the UI clamps the playable range to 1..5.
         if level_num >= self.story_progress["unlocked_level"]:
-            self.story_progress["unlocked_level"] = min(level_num + 1, 5)
+            self.story_progress["unlocked_level"] = min(level_num + 1, 6)
         self.save()
 
 

@@ -1,15 +1,27 @@
 """
 botyarajump - Story Mode
-Handles story mode level progression and narrative.
+Handles story mode level generation, progression and narrative.
+
+Levels are generated deterministically from a seed: they are real, long climbs
+(~1 minute for chapter 1 up to ~3 minutes for the finale) with platforms,
+coins, enemies and a finish flag. Progress is tracked in percent, and a chapter
+is unlocked when the previous one is completed or at least half-finished.
 """
 
 import os
-import json
 
-from settings import save_manager, STORY_LEVELS_DIR
+from settings import save_manager, STORY_LEVELS_DIR, DEFAULT_WIDTH, DEFAULT_HEIGHT
 
+# Bump when the generated level layout changes so old files are replaced
+LEVEL_VERSION = 2
 
-# Story text between levels
+# Average climbing speed in pixels per second. Used to size levels so that the
+# target duration is realistic (measured with an average player's bounce rate).
+CLIMB_SPEED = 115
+
+# A chapter unlocks the next one once the player got this far (0..1)
+UNLOCK_PROGRESS = 0.5
+
 STORY_TEXTS = {
     1: {
         "en": {
@@ -63,278 +75,317 @@ STORY_TEXTS = {
     }
 }
 
+# Chapter definitions: target duration, theme, hazards and spawn rules.
+STORY_CHAPTERS = [
+    {
+        "num": 1,
+        "title_key": "story_ch1_title",
+        "desc_key": "story_ch1_desc",
+        "theme": "day",
+        "seconds": 60,
+        "seed": 1101,
+        "types": {"normal": 0.72, "spring": 0.08, "moving": 0.12, "breakable": 0.08},
+        "enemies": False,
+        "enemy_types": [],
+        "enemy_every": 0,
+        "powerups": ["shield"],
+        "powerup_every": 24,
+        "star_scores": [500, 900, 1400],
+    },
+    {
+        "num": 2,
+        "title_key": "story_ch2_title",
+        "desc_key": "story_ch2_desc",
+        "theme": "sunset",
+        "seconds": 75,
+        "seed": 2202,
+        "types": {"normal": 0.58, "spring": 0.07, "moving": 0.15,
+                  "breakable": 0.1, "disappearing": 0.1},
+        "enemies": True,
+        "enemy_types": ["slug", "bat", "red_ball"],
+        "enemy_every": 9,
+        "powerups": ["shield", "magnet"],
+        "powerup_every": 18,
+        "star_scores": [700, 1200, 1900],
+    },
+    {
+        "num": 3,
+        "title_key": "story_ch3_title",
+        "desc_key": "story_ch3_desc",
+        "theme": "night",
+        "seconds": 90,
+        "seed": 3303,
+        "types": {"normal": 0.48, "spring": 0.06, "moving": 0.14,
+                  "breakable": 0.14, "disappearing": 0.18},
+        "enemies": True,
+        "enemy_types": ["slug", "bat", "red_ball", "ghost"],
+        "enemy_every": 8,
+        "powerups": ["shield", "blaster", "magnet"],
+        "powerup_every": 16,
+        "star_scores": [900, 1600, 2500],
+    },
+    {
+        "num": 4,
+        "title_key": "story_ch4_title",
+        "desc_key": "story_ch4_desc",
+        "theme": "space",
+        "seconds": 120,
+        "seed": 4404,
+        "types": {"normal": 0.42, "spring": 0.06, "moving": 0.12,
+                  "breakable": 0.12, "disappearing": 0.12,
+                  "ice": 0.08, "sand": 0.08},
+        "enemies": True,
+        "enemy_types": ["slug", "bat", "red_ball", "ghost", "snake"],
+        "enemy_every": 7,
+        "powerups": ["shield", "blaster", "magnet", "jetpack"],
+        "powerup_every": 14,
+        "star_scores": [1200, 2100, 3200],
+    },
+    {
+        "num": 5,
+        "title_key": "story_ch5_title",
+        "desc_key": "story_ch5_desc",
+        "theme": "lava",
+        "seconds": 180,
+        "seed": 5505,
+        "types": {"normal": 0.36, "spring": 0.06, "moving": 0.12,
+                  "breakable": 0.12, "disappearing": 0.12,
+                  "ice": 0.07, "sand": 0.07, "conveyor": 0.05, "portal": 0.03},
+        "enemies": True,
+        "enemy_types": ["slug", "bat", "red_ball", "ghost", "snake",
+                        "evil_cloud", "ufo"],
+        "enemy_every": 6,
+        "powerups": ["shield", "blaster", "magnet", "jetpack"],
+        "powerup_every": 12,
+        "star_scores": [1600, 2800, 4200],
+    },
+]
+
+_LEVEL_CACHE = {}
+
+
+def get_chapter(level_num):
+    """Return the chapter definition for a level number (1..5)."""
+    for chapter in STORY_CHAPTERS:
+        if chapter["num"] == level_num:
+            return chapter
+    return STORY_CHAPTERS[0]
+
 
 def get_story_text(level_num, text_type="intro"):
-    """Get story text for a level.
-    text_type: 'intro' or 'complete'
-    """
+    """Get story text for a level. text_type: 'intro' or 'complete'."""
     lang = save_manager.get_language()
     level_texts = STORY_TEXTS.get(level_num, {})
     lang_texts = level_texts.get(lang, level_texts.get("en", {}))
     return lang_texts.get(text_type, "")
 
 
+def get_level_height(level_num):
+    """World height of a chapter in pixels."""
+    chapter = get_chapter(level_num)
+    return int(chapter["seconds"] * CLIMB_SPEED)
+
+
+def calculate_stars(level_num, elapsed_seconds, completed, progress):
+    """Stars for a run: on failure 1 star if at least half of the level is done."""
+    if not completed:
+        return 1 if progress >= UNLOCK_PROGRESS else 0
+
+    chapter = get_chapter(level_num)
+    target = chapter["seconds"]
+    if elapsed_seconds <= target:
+        return 3
+    if elapsed_seconds <= target * 1.4:
+        return 2
+    return 1
+
+
+def _pick_platform_type(rng, chapter, index):
+    """Weighted platform type choice, with a guaranteed easy landing every 6th."""
+    if index % 6 == 0:
+        return "normal"
+
+    types = chapter["types"]
+    total = sum(types.values())
+    roll = rng.random() * total
+    cumulative = 0.0
+    for platform_type, weight in types.items():
+        cumulative += weight
+        if roll <= cumulative:
+            return platform_type
+    return "normal"
+
+
+def _build_level(level_num):
+    """Deterministically build a story level as editor/custom-level JSON."""
+    import random
+
+    chapter = get_chapter(level_num)
+    rng = random.Random(chapter["seed"])
+
+    width = DEFAULT_WIDTH
+    start_y = DEFAULT_HEIGHT - 50
+    top_y = start_y - get_level_height(level_num)
+
+    platforms = []
+    coins = []
+    enemies = []
+    powerups = []
+
+    start_x = width // 2 - 48
+    platforms.append({
+        "type": "normal", "x": start_x, "y": start_y,
+        "width": 96, "is_start": True,
+    })
+
+    prev_x = start_x
+    y = start_y
+    index = 0
+
+    while y > top_y + 140:
+        # Keep gaps and horizontal steps comfortably within the player's jump
+        # envelope (144 px high, ~200 px wide per bounce)
+        gap = rng.uniform(56, 88)
+        y -= gap
+
+        x = prev_x + rng.uniform(-120, 120)
+        x = max(16, min(width - 16 - 64, x))
+
+        platform_type = _pick_platform_type(rng, chapter, index)
+        platform_width = 64
+        if platform_type in ("normal", "spring") and rng.random() < 0.22:
+            platform_width = 96
+
+        platform = {
+            "type": platform_type,
+            "x": int(round(x)),
+            "y": int(round(y)),
+            "width": platform_width,
+        }
+        if platform_type == "moving":
+            platform["range"] = rng.choice([3, 4])
+            platform["speed"] = round(rng.uniform(1.6, 2.6), 1)
+        platforms.append(platform)
+
+        prev_x = x
+
+        # Coins float above some platforms
+        if rng.random() < 0.4:
+            coins.append({
+                "x": int(round(x + platform_width / 2 - 9)),
+                "y": int(round(y - 46)),
+            })
+
+        # Enemies patrol above the path
+        if chapter["enemies"] and index > 4 and index % chapter["enemy_every"] == 0:
+            enemies.append({
+                "type": rng.choice(chapter["enemy_types"]),
+                "x": int(round(x + platform_width / 2 - 20)),
+                "y": int(round(y - 80)),
+            })
+
+        # Powerups
+        if index > 0 and index % chapter["powerup_every"] == 0 and chapter["powerups"]:
+            powerups.append({
+                "type": rng.choice(chapter["powerups"]),
+                "x": int(round(x + platform_width / 2 - 12)),
+                "y": int(round(y - 44)),
+            })
+
+        index += 1
+
+    # Finish flag: reachable straight from the last platform
+    finish_platform_x = max(24, min(width - 24 - 96, prev_x))
+    finish_y = y - 110
+    platforms.append({
+        "type": "normal",
+        "x": int(round(finish_platform_x)),
+        "y": int(round(finish_y)),
+        "width": 96,
+        "is_finish": True,
+    })
+
+    # A couple of coins leading up to the flag
+    for step in range(3):
+        coins.append({
+            "x": int(round(finish_platform_x + 32)),
+            "y": int(round(finish_y - 40 - step * 34)),
+        })
+
+    data = {
+        "name": f"Chapter {level_num}",
+        "author": "botyarajump",
+        "version": LEVEL_VERSION,
+        "grid_size": 1,  # story levels use exact pixel coordinates
+        "background_theme": chapter["theme"],
+        "height": get_level_height(level_num),
+        "platforms": platforms,
+        "enemies": enemies,
+        "coins": coins,
+        "powerups": powerups,
+        "finish_y": int(round(finish_y)),
+        "star_scores": chapter["star_scores"],
+        "meta": {
+            "chapter": level_num,
+            "seconds": chapter["seconds"],
+            "title_key": chapter["title_key"],
+            "desc_key": chapter["desc_key"],
+        },
+    }
+    return data
+
+
+def get_story_level(level_num):
+    """Get level data for a chapter (cached). Always returns valid data."""
+    if level_num not in _LEVEL_CACHE:
+        _LEVEL_CACHE[level_num] = _build_level(level_num)
+    return _LEVEL_CACHE[level_num]
+
+
+def _file_is_current(path):
+    """True if the bundled level file exists and matches the current version."""
+    import json
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return isinstance(data, dict) and data.get("version", 0) >= LEVEL_VERSION
+    except (OSError, ValueError):
+        return False
+
+
 def generate_default_levels():
-    """Generate default story level files if they don't exist."""
+    """Write the generated story levels to disk (keeping files up to date)."""
+    import json
+
     try:
         os.makedirs(STORY_LEVELS_DIR, exist_ok=True)
     except OSError:
         return
 
-    default_levels = {
-        1: _generate_level_1(),
-        2: _generate_level_2(),
-        3: _generate_level_3(),
-        4: _generate_level_4(),
-        5: _generate_level_5(),
-    }
-
-    for num, data in default_levels.items():
+    for chapter in STORY_CHAPTERS:
+        num = chapter["num"]
         filepath = os.path.join(STORY_LEVELS_DIR, f"level_{num}.json")
-        if not os.path.exists(filepath):
-            try:
-                with open(filepath, 'w', encoding='utf-8') as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
-            except OSError:
-                pass
+        if _file_is_current(filepath):
+            continue
+        try:
+            with open(filepath, "w", encoding="utf-8") as f:
+                json.dump(get_story_level(num), f, indent=1, ensure_ascii=False)
+        except OSError:
+            pass
 
 
-def _generate_level_1():
-    """Level 1: Simple introduction."""
-    platforms = []
-    y = 145
-    # Starting platform
-    platforms.append({"type": "normal", "x": 5, "y": y, "width": 3})
-    y -= 4
-    for i in range(25):
-        x = 2 + (i % 7) * 2
-        platforms.append({"type": "normal", "x": x, "y": y, "width": 2})
-        y -= 3
+def load_story_level(level_num):
+    """Load a story level from disk when possible, else generate it."""
+    import json
 
-    return {
-        "name": "Level 1 - First Steps",
-        "author": "botyarajump",
-        "version": 1,
-        "height": 5000,
-        "grid_size": 32,
-        "background_theme": "day",
-        "platforms": platforms,
-        "enemies": [],
-        "coins": [
-            {"x": 4 + i * 3, "y": 140 - i * 12} for i in range(8)
-        ],
-        "powerups": [],
-        "start": {"x": 6, "y": 144},
-        "finish_y": y + 5,
-        "star_scores": [300, 600, 1000]
-    }
-
-
-def _generate_level_2():
-    """Level 2: Enemies introduced."""
-    platforms = []
-    enemies = []
-    coins = []
-    y = 145
-
-    platforms.append({"type": "normal", "x": 5, "y": y, "width": 3})
-    y -= 4
-
-    for i in range(30):
-        x = 1 + (i * 3) % 10
-        ptype = "moving" if i % 5 == 3 else "normal"
-        p = {"type": ptype, "x": x, "y": y, "width": 2}
-        if ptype == "moving":
-            p["range"] = 3
-            p["speed"] = 2
-        platforms.append(p)
-
-        if i % 6 == 4:
-            enemies.append({"type": "slug", "x": x + 1, "y": y - 1})
-        if i % 4 == 0:
-            coins.append({"x": x + 1, "y": y - 2})
-
-        y -= 3
-
-    return {
-        "name": "Level 2 - New Foes",
-        "author": "botyarajump",
-        "version": 1,
-        "height": 6000,
-        "grid_size": 32,
-        "background_theme": "sunset",
-        "platforms": platforms,
-        "enemies": enemies,
-        "coins": coins,
-        "powerups": [
-            {"type": "shield", "x": 6, "y": 100}
-        ],
-        "start": {"x": 6, "y": 144},
-        "finish_y": y + 5,
-        "star_scores": [400, 800, 1500]
-    }
-
-
-def _generate_level_3():
-    """Level 3: Disappearing platforms."""
-    platforms = []
-    enemies = []
-    coins = []
-    y = 145
-
-    platforms.append({"type": "normal", "x": 5, "y": y, "width": 3})
-    y -= 4
-
-    for i in range(35):
-        x = 1 + (i * 4) % 9
-        if i % 3 == 0:
-            ptype = "disappearing"
-        elif i % 5 == 2:
-            ptype = "breakable"
-        else:
-            ptype = "normal"
-
-        p = {"type": ptype, "x": x, "y": y, "width": 2}
-        platforms.append(p)
-
-        if i % 7 == 3:
-            enemies.append({"type": "bat", "x": x, "y": y - 2})
-        if i % 3 == 0:
-            coins.append({"x": x, "y": y - 2})
-
-        y -= 3
-
-    return {
-        "name": "Level 3 - Now You See Me",
-        "author": "botyarajump",
-        "version": 1,
-        "height": 7000,
-        "grid_size": 32,
-        "background_theme": "night",
-        "platforms": platforms,
-        "enemies": enemies,
-        "coins": coins,
-        "powerups": [
-            {"type": "jetpack", "x": 5, "y": 80}
-        ],
-        "start": {"x": 6, "y": 144},
-        "finish_y": y + 5,
-        "star_scores": [500, 1000, 2000]
-    }
-
-
-def _generate_level_4():
-    """Level 4: Heavy enemies."""
-    platforms = []
-    enemies = []
-    coins = []
-    powerups = []
-    y = 145
-
-    platforms.append({"type": "normal", "x": 5, "y": y, "width": 3})
-    y -= 4
-
-    for i in range(40):
-        x = 1 + (i * 3 + i) % 9
-        ptype = "normal" if i % 4 != 3 else "moving"
-        p = {"type": ptype, "x": x, "y": y, "width": 2}
-        if ptype == "moving":
-            p["range"] = 4
-            p["speed"] = 2.5
-        platforms.append(p)
-
-        if i % 5 == 2:
-            enemy_types = ["slug", "bat", "red_ball", "ghost"]
-            etype = enemy_types[i % len(enemy_types)]
-            enemies.append({"type": etype, "x": x + 1, "y": y - 2})
-
-        if i % 3 == 0:
-            coins.append({"x": x, "y": y - 2})
-
-        y -= 3
-
-    powerups.append({"type": "blaster", "x": 4, "y": 100})
-    powerups.append({"type": "shield", "x": 7, "y": 60})
-
-    return {
-        "name": "Level 4 - Dark Forces",
-        "author": "botyarajump",
-        "version": 1,
-        "height": 8000,
-        "grid_size": 32,
-        "background_theme": "space",
-        "platforms": platforms,
-        "enemies": enemies,
-        "coins": coins,
-        "powerups": powerups,
-        "start": {"x": 6, "y": 144},
-        "finish_y": y + 5,
-        "star_scores": [600, 1200, 2500]
-    }
-
-
-def _generate_level_5():
-    """Level 5: Ultimate challenge."""
-    platforms = []
-    enemies = []
-    coins = []
-    powerups = []
-    y = 145
-
-    platforms.append({"type": "normal", "x": 5, "y": y, "width": 3})
-    y -= 4
-
-    for i in range(50):
-        x = 1 + (i * 5 + i * i) % 9
-        r = i % 7
-        if r == 0:
-            ptype = "disappearing"
-        elif r == 1:
-            ptype = "breakable"
-        elif r == 2:
-            ptype = "moving"
-        elif r == 5:
-            ptype = "spring"
-        else:
-            ptype = "normal"
-
-        p = {"type": ptype, "x": x, "y": y, "width": 2}
-        if ptype == "moving":
-            p["range"] = 5
-            p["speed"] = 3
-        platforms.append(p)
-
-        if i % 4 == 2:
-            all_enemy_types = ["slug", "bat", "red_ball", "ghost",
-                                "snake", "evil_cloud", "ufo"]
-            etype = all_enemy_types[i % len(all_enemy_types)]
-            enemies.append({"type": etype, "x": max(1, x - 1), "y": y - 2})
-
-        if i % 2 == 0:
-            coins.append({"x": x + 1, "y": y - 2})
-
-        y -= 3
-
-    # Boss area: black hole near finish
-    enemies.append({"type": "black_hole", "x": 5, "y": y + 15})
-
-    powerups.append({"type": "jetpack", "x": 3, "y": 100})
-    powerups.append({"type": "blaster", "x": 8, "y": 70})
-    powerups.append({"type": "shield", "x": 5, "y": y + 25})
-    powerups.append({"type": "magnet", "x": 6, "y": 120})
-
-    return {
-        "name": "Level 5 - The Final Ascent",
-        "author": "botyarajump",
-        "version": 1,
-        "height": 10000,
-        "grid_size": 32,
-        "background_theme": "lava",
-        "platforms": platforms,
-        "enemies": enemies,
-        "coins": coins,
-        "powerups": powerups,
-        "start": {"x": 6, "y": 144},
-        "finish_y": y + 5,
-        "star_scores": [800, 1600, 3000]
-    }
+    filepath = os.path.join(STORY_LEVELS_DIR, f"level_{level_num}.json")
+    if _file_is_current(filepath):
+        try:
+            with open(filepath, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("platforms"):
+                return data
+        except (OSError, ValueError):
+            pass
+    return get_story_level(level_num)
