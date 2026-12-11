@@ -27,7 +27,9 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         pip install pytest
 
+    - name: Syntax check
+      run: python -m compileall -q .
+
+    # Headless SDL drivers are set in tests/conftest.py, so no display is needed.
     - name: Run tests with pytest
-      run: |
-        # Если есть тесты — запускаем pytest, иначе проверяем простой импорт
-        pytest || python -c "print('No tests found, syntax check OK!')"
+      run: python -m pytest -q

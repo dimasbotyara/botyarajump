@@ -24,7 +24,7 @@ Every mode flips the formula:
 | 🌑 **Dark Hunt** | Pitch-dark world with a flashlight spotlight around you |
 | 🌀 **Gravity Chaos** | Gravity shifts every 15s — moon, heavy, hyper speed |
 | ⏱️ **Time Attack** | 30-second clock; gain time by jumping, coins, and kills |
-| 💀 **Hardcore** | No powerups, no shields, 1 life, brutal gaps |
+| 💀 **Hardcore** | No powerups, no shields (skins included), wider gaps |
 | 🪞 **Mirror World** | Reversed controls to melt your brain |
 | 👾 **Boss Mayhem** | UFOs and shooting clouds everywhere |
 | 🧊 **Ice Avalanche** | Slippery platforms + falling icicles |
@@ -200,13 +200,27 @@ Add an entry to `shop.py`, then read it in `player.py` at runtime to change jump
 - `chmod +x run.sh`
 
 **High scores aren't saving**
-- Check that `save_data.json` is writable in the project directory. Some sandboxed environments block file writes there — move the project out of a restricted path.
+- Saves live in your OS config directory (`%APPDATA%\botyarajump` on Windows, `~/.config/botyarajump` on Linux, `~/Library/Application Support/botyarajump` on macOS). Check that it is writable.
+- Saves are written atomically and a `.bak` copy is kept. If the main file is ever corrupt, it is restored from the backup automatically; the broken file is preserved as `save_data.json.corrupt`.
 
 **Level editor crashes on save**
 - Make sure `custom_levels/` exists. The launchers create it automatically, but manual installs might skip it.
 
 **Story mode stars wrong after editing levels**
 - Stars are stored per stage in `save_data.json`. Delete the file to reset progress.
+
+---
+
+## 🧪 Tests
+
+The project ships a headless test suite (physics, platform collisions, game modes, save-file recovery, localization):
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Tests run with the dummy SDL drivers, so no display or sound device is needed.
 
 ---
 

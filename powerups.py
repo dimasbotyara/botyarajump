@@ -162,6 +162,9 @@ class PowerupManager:
         self.highest_spawn_y = screen_height
         self.spawn_interval = 300  # Pixels between spawn checks
 
+        # Some modes (Hardcore) disable powerups entirely.
+        self.enabled = True
+
         # Spawn chances per type
         self.spawn_chances = {
             Powerup.JETPACK: 0.02,
@@ -209,6 +212,9 @@ class PowerupManager:
 
     def _try_spawn(self, camera):
         """Try to spawn new powerups."""
+        if not self.enabled:
+            return
+
         visible_top, _ = camera.get_visible_range()
 
         while self.highest_spawn_y > visible_top - 500:

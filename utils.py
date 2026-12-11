@@ -21,6 +21,31 @@ def lerp(a, b, t):
     return a + (b - a) * clamp(t, 0.0, 1.0)
 
 
+def frame_rate_factor(per_frame, dt, target_fps=60.0):
+    """
+    Convert a per-frame smoothing factor into a dt-correct factor.
+
+    `per_frame` is what the old code used as a fixed lerp weight per frame at
+    `target_fps` (e.g. 0.3). Because it is applied once per frame, the actual
+    smoothing speed depended on the frame rate: 30 FPS felt sluggish, 144 FPS
+    felt twitchy. This converts the same 60 FPS feel into a frame-rate
+    independent weight for an arbitrary `dt`.
+    """
+    per_frame = clamp(per_frame, 1e-6, 0.999999)
+    rate = -math.log(1.0 - per_frame) * target_fps
+    return 1.0 - math.exp(-rate * dt)
+
+
+def decay_factor(per_frame, dt, target_fps=60.0):
+    """
+    Convert a per-frame multiplicative decay (e.g. ``vx *= 0.8``) into a
+    dt-correct factor, so friction behaves the same at any frame rate.
+    """
+    if per_frame <= 0:
+        return 0.0
+    return per_frame ** (dt * target_fps)
+
+
 def ease_out(t):
     """Ease out function."""
     return 1 - (1 - t) ** 3

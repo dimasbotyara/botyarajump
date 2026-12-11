@@ -11,7 +11,7 @@ from settings import (
     GRAVITY, PLAYER_JUMP_VELOCITY, PLAYER_SPEED, PLAYER_MAX_FALL_SPEED,
     save_manager
 )
-from utils import clamp, key_name_to_key
+from utils import clamp, key_name_to_key, frame_rate_factor, decay_factor
 
 
 class Bullet:
@@ -55,6 +55,14 @@ class Player:
         # Velocity
         self.vx = 0
         self.vy = 0
+
+        # Physics modifiers (used by the Gravity Chaos mode, boosters, etc.)
+        # Multiplies the base gravity. 1.0 = normal, <1 = floaty, >1 = heavy.
+        self.gravity_scale = 1.0
+        # Multiplies horizontal/vertical travel. 1.0 = normal.
+        self.speed_scale = 1.0
+        # Hardcore mode disables every kind of shield, including skin passives.
+        self.shields_disabled = False
 
         # State
         self.alive = True
@@ -108,6 +116,9 @@ class Player:
         # Ice platform friction timer
         self.on_ice_timer = 0.0
 
+        # Vertical distance travelled during the last update (see platform collision)
+        self.last_dy = 0.0
+
         # Double jump state (e.g. for Ninja skin)
         self.has_double_jumped = False
 
@@ -129,7 +140,7 @@ class Player:
     def apply_skin_passives(self):
         """Apply passive abilities based on current equipped skin."""
         skin_id = save_manager.equipped.get("skin", "default")
-        if skin_id == "ghost":
+        if skin_id == "ghost" and not self.shields_disabled:
             self.has_shield = True
             self.shield_hits = 1
         elif skin_id == "robot":
@@ -200,6 +211,14 @@ class Player:
         self.session_platforms = 0
         self.session_powerups_used = set()
 
+        # Reset mode modifiers
+        self.gravity_scale = 1.0
+        self.speed_scale = 1.0
+        self.blaster_fire_rate = 0.2
+
+        # Re-apply skin passives: otherwise skins like Ghost lost their
+        # permanent shield after the very first game.
+        self.apply_skin_passives()
         self._update_controls()
 
     def handle_event(self, event):
@@ -248,18 +267,24 @@ class Player:
 
     def update(self, dt):
         """Update player physics and state."""
+        dt = max(0.0, min(dt, 0.1))
+        prev_y = self.y
+
         if not self.alive:
-            self.vy += GRAVITY * dt * 60
+            self.vy += GRAVITY * self.gravity_scale * dt * 60
             self.y += self.vy * dt * 60
+            self.last_dy = self.y - prev_y
             return
 
         # Ice timer decay
         if self.on_ice_timer > 0:
             self.on_ice_timer -= dt
 
-        # Smooth scale lerp back to 1.0 (Squash & Stretch)
-        self.scale_x += (1.0 - self.scale_x) * 0.15
-        self.scale_y += (1.0 - self.scale_y) * 0.15
+        # Smooth scale lerp back to 1.0 (Squash & Stretch).
+        # Frame-rate independent: 0.15 per frame at 60 FPS.
+        squash = frame_rate_factor(0.15, dt)
+        self.scale_x += (1.0 - self.scale_x) * squash
+        self.scale_y += (1.0 - self.scale_y) * squash
 
         # Horizontal movement speed (Neon skin bonus)
         skin_id = save_manager.equipped.get("skin", "default")
@@ -273,21 +298,23 @@ class Player:
             target_vx += base_speed
             self.facing_right = True
 
-        # Friction / acceleration logic
+        # Friction / acceleration logic.
+        # The magic numbers below are "per frame at 60 FPS" values converted to
+        # dt-correct weights, so the handling feels identical at 30 or 144 FPS.
         if self.on_ice_timer > 0 and skin_id != "blue":
-            accel = 0.08  # Ice slip
             if target_vx != 0:
-                self.vx += (target_vx - self.vx) * accel
+                self.vx += (target_vx - self.vx) * frame_rate_factor(0.08, dt)
             else:
-                self.vx *= 0.97
+                self.vx *= decay_factor(0.97, dt)
         else:
-            accel = 0.3
             if target_vx != 0:
-                self.vx += (target_vx - self.vx) * accel
+                self.vx += (target_vx - self.vx) * frame_rate_factor(0.3, dt)
             else:
-                self.vx *= 0.8
+                self.vx *= decay_factor(0.8, dt)
                 if abs(self.vx) < 0.1:
                     self.vx = 0
+
+        vy_before = self.vy
 
         # Jetpack
         if self.has_jetpack:
@@ -299,12 +326,19 @@ class Player:
         # Gravity
         if not self.has_jetpack:
             gravity_mult = 0.4 if self.slowmo_active else 1.0
-            self.vy += GRAVITY * dt * 60 * gravity_mult
+            self.vy += (GRAVITY * self.gravity_scale * dt * 60 * gravity_mult)
             self.vy = min(self.vy, PLAYER_MAX_FALL_SPEED)
 
+        # Integrate the position with the average speed of the frame
+        # (trapezoidal rule). Plain Euler made jump height depend on the frame
+        # rate by several percent: 132 px at 30 FPS vs 141 px at 144 FPS.
+        avg_vy = (vy_before + self.vy) * 0.5
+
         speed_mult = 0.4 if self.slowmo_active else 1.0
-        self.x += self.vx * dt * 60 * speed_mult
-        self.y += self.vy * dt * 60 * speed_mult
+        self.x += self.vx * dt * 60 * speed_mult * self.speed_scale
+        self.y += avg_vy * dt * 60 * speed_mult * self.speed_scale
+        # Exact vertical travel this frame, used by the swept platform collision
+        self.last_dy = self.y - prev_y
 
         if self.x + self.width < 0:
             self.x = self.screen_width
@@ -409,7 +443,9 @@ class Player:
         save_manager.add_nested_stat("powerups_used", "blaster")
 
     def apply_shield(self):
-        """Activate shield powerup."""
+        """Activate shield powerup. Ignored when shields are disabled (Hardcore)."""
+        if self.shields_disabled:
+            return
         self.has_shield = True
         self.shield_hits = 1
         self.session_powerups_used.add("shield")
@@ -434,7 +470,9 @@ class Player:
         self.vy = PLAYER_JUMP_VELOCITY * 2.5
 
     def activate_shield_booster(self, duration=5.0):
-        """Booster: temporary shield."""
+        """Booster: temporary shield. Ignored when shields are disabled (Hardcore)."""
+        if self.shields_disabled:
+            return
         self.shield_booster_active = True
         self.shield_booster_timer = duration
 
@@ -449,7 +487,7 @@ class Player:
             return False
 
         # Check shield (powerup)
-        if self.has_shield and self.shield_hits > 0:
+        if not self.shields_disabled and self.has_shield and self.shield_hits > 0:
             self.shield_hits -= 1
             if self.shield_hits <= 0:
                 self.has_shield = False
@@ -458,7 +496,7 @@ class Player:
             return False
 
         # Check shield booster
-        if self.shield_booster_active:
+        if not self.shields_disabled and self.shield_booster_active:
             self.shield_booster_active = False
             self.shield_booster_timer = 0
             self.invincible = True

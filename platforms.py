@@ -346,8 +346,12 @@ class PlatformManager:
         self._last_platform_x = screen_width // 2
         self._last_platform_y = screen_height
 
+        # Active game mode (see set_mode); tweaks the difficulty profile
+        self.mode_id = "classic"
+
         # Generation parameters (modified by difficulty)
         self._update_difficulty()
+        self._apply_mode_overrides()
 
     def _update_difficulty(self):
         """Update generation parameters from difficulty settings."""
@@ -361,6 +365,28 @@ class PlatformManager:
         self.conveyor_chance = diff.get("conveyor_chance", 0.08)
         self.portal_chance = diff.get("portal_chance", 0.03)
         self.platform_gap_mult = diff.get("platform_gap_mult", 1.0)
+
+    def set_mode(self, mode_id):
+        """Set the game mode whose rules tweak platform generation."""
+        self.mode_id = mode_id
+
+    def _apply_mode_overrides(self):
+        """Layer mode-specific rules on top of the difficulty profile."""
+        if self.mode_id == "hardcore":
+            # No springs/portals, more moving platforms, wider gaps
+            self.spring_chance = 0.0
+            self.portal_chance = 0.0
+            self.moving_chance = 0.25
+            self.platform_gap_mult *= 1.25
+        elif self.mode_id == "ice":
+            # "All icy platforms": drop every non-icy surface type, but keep a
+            # few springs/portals so the mode still has some variety.
+            self.ice_chance = 1.0
+            self.moving_chance = 0.0
+            self.conveyor_chance = 0.0
+            self.sand_chance = 0.0
+            self.breakable_chance = 0.0
+            self.disappearing_chance = 0.0
 
     def _last_was_unreliable(self):
         """Check if the last placed platform was breakable/disappearing/sand."""
@@ -448,6 +474,7 @@ class PlatformManager:
         self._last_platform_x = self.screen_width // 2
         self._last_platform_y = self.screen_height
         self._update_difficulty()
+        self._apply_mode_overrides()
         self._generate_initial_platforms()
 
     def _generate_initial_platforms(self):
@@ -579,60 +606,6 @@ class PlatformManager:
         safe_platform = NormalPlatform(int(safe_x), int(safe_y))
         self.platforms.append(safe_platform)
 
-    def _last_was_unreliable(self):
-        """Check if the last placed platform was breakable/disappearing."""
-        if not self.platforms:
-            return False
-        last = self.platforms[-1]
-        return isinstance(last, (BreakablePlatform, DisappearingPlatform))
-
-    def _choose_platform_type(self, x, y):
-        """Choose a random platform type based on difficulty settings."""
-        roll = random.random()
-        cumulative = 0
-
-        cumulative += self.spring_chance
-        if roll < cumulative:
-            return SpringPlatform(x, y)
-
-        cumulative += self.moving_chance
-        if roll < cumulative:
-            max_range = min(150, x * 2, (self.screen_width - x - PLATFORM_WIDTH) * 2)
-            move_range = max(40, min(max_range, random.randint(60, 150)))
-            return MovingPlatform(x, y, move_range=move_range,
-                                  speed=random.uniform(1.5, 3.0),
-                                  screen_width=self.screen_width)
-
-        cumulative += self.breakable_chance
-        if roll < cumulative:
-            return BreakablePlatform(x, y)
-
-        cumulative += self.disappearing_chance
-        if roll < cumulative:
-            fade_time = random.uniform(1.5, 3.0)
-            return DisappearingPlatform(x, y, fade_time=fade_time)
-
-        return NormalPlatform(x, y)
-
-    def _create_platform_of_type(self, x, y, platform_type):
-        """Create a specific type of platform."""
-        if platform_type == Platform.NORMAL:
-            return NormalPlatform(x, y)
-        elif platform_type == Platform.MOVING:
-            max_range = min(150, x * 2, (self.screen_width - x - PLATFORM_WIDTH) * 2)
-            move_range = max(40, min(max_range, random.randint(60, 150)))
-            return MovingPlatform(x, y, move_range=move_range,
-                                  speed=random.uniform(1.5, 3.0),
-                                  screen_width=self.screen_width)
-        elif platform_type == Platform.BREAKABLE:
-            return BreakablePlatform(x, y)
-        elif platform_type == Platform.DISAPPEARING:
-            return DisappearingPlatform(x, y, fade_time=random.uniform(1.5, 3.0))
-        elif platform_type == Platform.SPRING:
-            return SpringPlatform(x, y)
-        else:
-            return NormalPlatform(x, y)
-
     def _create_random_platform(self, y, force_type=None):
         """Create a random platform at given y position."""
         return self._create_reachable_platform(y, force_type)
@@ -678,43 +651,68 @@ class PlatformManager:
 
     def check_collision(self, player, dt):
         """Check if player is landing on any platform.
-        Only triggers when player is falling (vy > 0).
+
+        Uses a swept test: the platform top counts as a landing surface when it
+        lies between the feet's previous and current bottom edge. A simple
+        overlap test misses fast falls, which made the player fall straight
+        through platforms on slow frames (30 FPS, alt-tab hitches, lag spikes).
+        Only triggers when the player is falling (vy > 0).
         """
         if not player.is_falling():
             return None
 
         feet_rect = player.get_feet_rect()
-        # Fixed: properly calculate previous bottom using dt
-        prev_bottom = feet_rect.bottom - player.vy * dt * 60
+        # Exact vertical travel from the last update (handles slow-mo, speed
+        # boosts and frame-rate effects without re-deriving the physics here).
+        travel = getattr(player, "last_dy", player.vy * dt * 60)
+        travel = max(0.0, travel)
+        prev_bottom = feet_rect.bottom - travel
+        curr_bottom = feet_rect.bottom + 1  # +1: tolerate float rounding
 
+        # Collect every platform crossed this frame and land on the highest one,
+        # because that is the first surface a falling player would hit.
+        best = None
+        best_top = None
         for platform in self.platforms:
             if not platform.alive or not platform.active:
                 continue
 
             plat_rect = platform.get_rect()
-            top_rect = platform.get_top_rect()
 
-            # Check if feet overlap with platform top
-            if feet_rect.colliderect(top_rect):
-                # Make sure player is coming from above
-                if prev_bottom <= plat_rect.top + 10:
-                    # Land on platform
-                    player.y = plat_rect.top - player.height
-                    player.on_platform = True
+            # Horizontal overlap between the feet and the platform surface
+            if feet_rect.right <= plat_rect.left or feet_rect.left >= plat_rect.right:
+                continue
 
-                    # Get jump velocity or special command
-                    action = platform.on_land(player)
+            top = plat_rect.top
 
-                    if action == "spring":
-                        player.apply_spring()
-                    elif action == "portal":
-                        player.apply_portal()
-                    elif action is not None:
-                        player.jump(action) # action is velocity
+            # Must have been above (or level with) the surface last frame and be
+            # at or below it now: that is a surface crossing.
+            if prev_bottom > top + 10:
+                continue
+            if curr_bottom < top:
+                continue
 
-                    return platform
+            if best_top is None or top < best_top:
+                best = platform
+                best_top = top
 
-        return None
+        if best is None:
+            return None
+
+        player.y = best_top - player.height
+        player.on_platform = True
+
+        # Get jump velocity or special command
+        action = best.on_land(player)
+
+        if action == "spring":
+            player.apply_spring()
+        elif action == "portal":
+            player.apply_portal()
+        elif action is not None:
+            player.jump(action)  # action is velocity
+
+        return best
 
     def draw(self, surface, camera, renderer):
         """Draw all visible platforms."""
