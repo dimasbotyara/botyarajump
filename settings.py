@@ -7,7 +7,7 @@ import json
 import os
 import sys
 
-APP_NAME = "BotyaraJump"
+APP_NAME = "botyarajump"
 
 
 def get_resource_path(relative_path):
