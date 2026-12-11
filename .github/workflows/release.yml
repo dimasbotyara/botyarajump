@@ -46,16 +46,16 @@ jobs:
 
       - name: Build executable with PyInstaller
         run: |
-          pyinstaller --onefile --windowed --name BotyaraJump --add-data "levels${{ matrix.sep }}levels" main.py
+          pyinstaller --onefile --windowed --name botyarajump --add-data "levels${{ matrix.sep }}levels" main.py
 
       - name: Package artifact (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p release_assets
-          if [ "${{ matrix.asset_os }}" = "macos" ] && [ -d "dist/BotyaraJump.app" ]; then
-            tar -czf "release_assets/BotyaraJump-${{ matrix.asset_os }}.tar.gz" -C dist BotyaraJump.app
+          if [ "${{ matrix.asset_os }}" = "macos" ] && [ -d "dist/botyarajump.app" ]; then
+            tar -czf "release_assets/botyarajump-${{ matrix.asset_os }}.tar.gz" -C dist botyarajump.app
           else
-            tar -czf "release_assets/BotyaraJump-${{ matrix.asset_os }}.tar.gz" -C dist BotyaraJump
+            tar -czf "release_assets/botyarajump-${{ matrix.asset_os }}.tar.gz" -C dist botyarajump
           fi
 
       - name: Package artifact (Windows)
@@ -63,12 +63,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release_assets | Out-Null
-          Compress-Archive -Path dist/BotyaraJump.exe -DestinationPath "release_assets/BotyaraJump-${{ matrix.asset_os }}.zip"
+          Compress-Archive -Path dist/botyarajump.exe -DestinationPath "release_assets/botyarajump-${{ matrix.asset_os }}.zip"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BotyaraJump-${{ matrix.asset_os }}
+          name: botyarajump-${{ matrix.asset_os }}
           path: release_assets/*
 
   release:
@@ -85,5 +85,6 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          name: botyarajump ${{ github.ref_name }}
           generate_release_notes: true
           files: artifacts/*
