@@ -14,7 +14,7 @@ from renderer import font_manager, sprite_renderer
 from utils import (
     draw_rounded_rect, draw_button, create_surface_with_alpha,
     copy_to_clipboard, paste_from_clipboard, point_in_rect,
-    darken_color, lighten_color, THEME_COLORS
+    darken_color, lighten_color, THEME_COLORS, get_mouse_pos
 )
 from platforms import Platform
 from enemies import Enemy
@@ -338,7 +338,7 @@ class LevelEditor:
                 self._middle_mouse_dragging = False
 
         elif event.type == pygame.MOUSEWHEEL:
-            mx, my = pygame.mouse.get_pos()
+            mx, my = get_mouse_pos()
             if mx < self.toolbar_width:
                 # Scroll toolbar
                 self.toolbar_scroll -= event.y * 20
@@ -564,6 +564,31 @@ class LevelEditor:
                 d["type"] = ptype
                 powerups.append(d)
 
+        # Mark the platform the START marker sits on so the game spawns the
+        # player on solid ground (without this the test run dropped straight
+        # through the level).
+        for platform in platforms:
+            platform.pop("is_start", None)
+
+        start_gx, start_gy = self.start_pos
+        best = None
+        best_distance = None
+        for platform in platforms:
+            width = platform.get("width", 2)
+            inside = platform["x"] <= start_gx < platform["x"] + width
+            distance = abs(platform["y"] - start_gy) + (0 if inside else 1000)
+            if best_distance is None or distance < best_distance:
+                best, best_distance = platform, distance
+
+        if best is None:
+            best = {"type": "normal", "x": start_gx - 1, "y": start_gy, "width": 3}
+            platforms.append(best)
+
+        best["is_start"] = True
+        # Spawn in the middle of the platform instead of on its very edge
+        best_width = max(1, best.get("width", 2))
+        self.start_pos = (best["x"] + best_width // 2, best["y"])
+
         return {
             "name": self.level_name,
             "author": "Player",
@@ -686,7 +711,7 @@ class LevelEditor:
         pygame.draw.line(surface, (60, 62, 88), (0, bar_h - 1),
                          (self.screen_width, bar_h - 1))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         btn_h = 30
         btn_y = (bar_h - btn_h) // 2
         x = 4
@@ -745,7 +770,7 @@ class LevelEditor:
                          (self.toolbar_width - 1, self.top_h),
                          (self.toolbar_width - 1, self.screen_height))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         clickable_top = self.top_h
         clickable_bottom = self.screen_height - self.status_h
 
@@ -844,7 +869,7 @@ class LevelEditor:
     def _draw_small_button(self, surface, btn_id, x, y, w, icon_name, label=None):
         """Small helper button used in the palette / properties panel."""
         rect = pygame.Rect(x, y, w, 18)
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         hover = rect.collidepoint(mx, my)
         draw_rounded_rect(surface, (72, 76, 104) if hover else (54, 57, 80), rect, 4)
         if icon_name:
@@ -901,7 +926,7 @@ class LevelEditor:
         draw_button(surface, get_text("editor_help_ok"),
                     font_manager.get_bold_font(11),
                     (btn.x, btn.y, btn.w, btn.h), (70, 120, 200),
-                    hover=btn.collidepoint(pygame.mouse.get_pos()), border_radius=6)
+                    hover=btn.collidepoint(get_mouse_pos()), border_radius=6)
         self._button_rects["help_close"] = btn
 
     def _draw_editor_area(self, surface):

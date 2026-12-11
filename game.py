@@ -11,6 +11,8 @@ import json
 import os
 
 from settings import save_manager, DEFAULT_WIDTH, DEFAULT_HEIGHT, STORY_LEVELS_DIR
+from audio import sound_manager
+from keyprompts import keyprompts
 from localization import get_text
 from renderer import font_manager, sprite_renderer
 from camera import Camera
@@ -61,10 +63,13 @@ class Game:
 
         self.window = pygame.display.set_mode(
             self._window_size(), self._window_flags())
+        self._update_mouse_transform()
         pygame.display.set_caption("botyarajump")
 
         # Internal drawing surface (fixed size)
         self.screen = pygame.Surface((self.virtual_w, self.virtual_h)).convert()
+
+        sound_manager.init(save_manager.get_sound_volume() / 100.0)
 
         self.clock = pygame.time.Clock()
         self.running = True
@@ -95,6 +100,8 @@ class Game:
 
         # Level editor (lazy import)
         self._level_editor = None
+        self.custom_level_info = None
+        self.current_mode = "classic"
 
         # Score and game session
         self.score = 0
@@ -143,6 +150,18 @@ class Game:
     # Window handling
     # ------------------------------------------------------------------
 
+    def _update_mouse_transform(self):
+        """Tell the UI how the virtual surface is scaled inside the window."""
+        from utils import set_mouse_transform
+
+        scale = min(self.window_w / self.virtual_w,
+                    self.window_h / self.virtual_h)
+        scaled_w = self.virtual_w * scale
+        scaled_h = self.virtual_h * scale
+        set_mouse_transform(scale,
+                            (self.window_w - scaled_w) / 2,
+                            (self.window_h - scaled_h) / 2)
+
     def _window_flags(self):
         return pygame.FULLSCREEN if self._fullscreen else 0
 
@@ -160,12 +179,14 @@ class Game:
         try:
             self.window = pygame.display.set_mode(
                 (self.window_w, self.window_h), self._window_flags())
+            self._update_mouse_transform()
         except pygame.error:
             # Fall back to a windowed default if the mode is unsupported
             self._fullscreen = False
             self.window_w, self.window_h = save_manager.get_resolution()
             self.window = pygame.display.set_mode(
                 (self.window_w, self.window_h), 0)
+            self._update_mouse_transform()
 
     def start_new_game(self, mode_id="classic"):
         """Start a new endless game with specified mode."""
@@ -180,6 +201,7 @@ class Game:
         self.story_level = None
         self.story_level_data = None
         self.custom_level_data = None
+        self.custom_level_info = None
 
         # Reset mode parameters
         self.lava_y = self.screen_height
@@ -252,11 +274,68 @@ class Game:
             return False
 
         self.custom_level_data = level_data
+        self.custom_level_info = dict(level_info)
+        self.custom_level_info.pop("editor_test", None)
+        self.current_mode = "custom"
         self.story_level = None
+        self.story_level_data = None
         self._load_level(level_data)
         self.state = GameState.PLAYING
         self.ui.state = UIState.PLAYING
         return True
+
+    def start_editor_test(self, level_data):
+        """Play the level currently open in the editor (test run)."""
+        self.custom_level_data = level_data
+        self.custom_level_info = {"editor_test": True}
+        self.current_mode = "custom"
+        self.story_level = None
+        self.story_level_data = None
+        self._load_level(level_data)
+        self.state = GameState.PLAYING
+        self.ui.state = UIState.PLAYING
+
+    def _restart_custom_level(self):
+        """Restart the custom level (or editor test) that is being played."""
+        info = self.custom_level_info or {}
+        if info.get("editor_test"):
+            self.start_editor_test(self.custom_level_data)
+            return True
+        if info.get("filepath"):
+            return self.start_custom_level(info)
+        return False
+
+    def _resolve_spawn(self, level_data, grid_size):
+        """Find where the player should spawn in a custom/story level."""
+        platforms = level_data.get("platforms", [])
+
+        for pdata in platforms:
+            if pdata.get("is_start"):
+                # Centre the player on the start platform instead of its edge
+                px = pdata.get("x", 0) * grid_size
+                pw = max(1, pdata.get("width", 2)) * grid_size
+                return (px + pw / 2 - self.player.width / 2,
+                        pdata.get("y", 0) * grid_size - 50)
+
+        start = level_data.get("start") or {}
+        if "x" in start and "y" in start:
+            sx = start.get("x", 0) * grid_size
+            sy = start.get("y", 0) * grid_size
+            # Snap onto the highest platform under the marker so the player
+            # never spawns in mid-air (this is what broke editor test runs).
+            best_y = None
+            for pdata in platforms:
+                px = pdata.get("x", 0) * grid_size
+                pw = pdata.get("width", 64) * grid_size
+                py = pdata.get("y", 0) * grid_size
+                if px - 8 <= sx <= px + pw + 8 and sy - 160 <= py <= sy + 80:
+                    if best_y is None or py < best_y:
+                        best_y = py
+            if best_y is not None:
+                return (sx, best_y - 50)
+            return (sx, sy - 50)
+
+        return (self.screen_width // 2 - 20, self.screen_height - 100)
 
     def _load_level(self, level_data):
         """Load a level from JSON data."""
@@ -275,18 +354,16 @@ class Game:
         self.player.speed_scale = 1.0
 
         # Find start position
-        grid_size = level_data.get("grid_size", 32)
-        start_x = self.screen_width // 2 - 20
-        start_y = self.screen_height - 100
-
-        for pdata in level_data.get("platforms", []):
-            if pdata.get("is_start", False):
-                start_x = pdata.get("x", 0) * grid_size
-                start_y = pdata.get("y", 0) * grid_size - 50
-                break
+        grid_size = level_data.get("grid_size", 32) or 1
+        start_x, start_y = self._resolve_spawn(level_data, grid_size)
 
         self.player.reset(start_x, start_y)
         self.player.screen_width = self.screen_width
+
+        # Levels may start far below the first screen (the editor builds from
+        # the bottom of a tall grid), so line the camera up with the spawn.
+        if start_y > self.screen_height * 0.8:
+            self.camera.jump_to(start_y)
 
         # Story progress tracking (percent of the climb)
         self.story_start_y = self.player.y
@@ -330,6 +407,7 @@ class Game:
 
     def _on_booster_activate(self, booster_id):
         """Callback when a booster is activated."""
+        sound_manager.play("booster")
         if booster_id == "super_jump":
             self.player.activate_super_jump_booster()
             self.particles.emit_super_jump(
@@ -367,6 +445,7 @@ class Game:
 
     def _on_enemy_killed(self, enemy):
         """Handle enemy death effects."""
+        sound_manager.play("stomp")
         self.particles.emit_enemy_death(
             enemy.x + enemy.width // 2,
             enemy.y + enemy.height // 2
@@ -582,6 +661,8 @@ class Game:
         self.player.gravity_scale = 1.0
         self.player.speed_scale = 1.0
 
+        sound_manager.play("hurt")
+
         self.particles.emit_death(
             self.player.x + self.player.width // 2,
             self.player.y + self.player.height // 2
@@ -596,6 +677,7 @@ class Game:
         is_new_record = self.score > save_manager.high_score
         if is_new_record:
             save_manager.high_score = self.score
+            sound_manager.play("record")
 
         save_manager.set_stat_max("max_height_reached", abs(int(self.camera.highest_y)))
         save_manager.set_stat_max("highest_combo", self.combo.max_combo_this_game)
@@ -691,6 +773,8 @@ class Game:
             "story_unlocked": newly_unlocked,
         }
 
+        sound_manager.play("complete")
+
         self.state = GameState.GAME_OVER
         self.ui.state = UIState.STORY_COMPLETE
 
@@ -724,6 +808,12 @@ class Game:
             return
 
         ui_state = self.ui.state
+
+        # Soft UI click for menu interactions
+        if (event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 0) == 1
+                and ui_state not in (UIState.PLAYING, UIState.STORY_PLAYING,
+                                     UIState.PAUSED)):
+            sound_manager.play("click", now=pygame.time.get_ticks() / 1000.0)
 
         if ui_state == UIState.LANGUAGE_SELECT:
             if self.ui.handle_language_select(event):
@@ -812,11 +902,7 @@ class Game:
                 elif action == "test":
                     level_data = self._level_editor.export_level_data()
                     if level_data:
-                        self.custom_level_data = level_data
-                        self._load_level(level_data)
-                        self.state = GameState.STORY_PLAYING
-                        self.ui.state = UIState.STORY_PLAYING
-                        self.story_level = None
+                        self.start_editor_test(level_data)
 
     def _handle_menu_action(self, action):
         """Handle main menu button press."""
@@ -886,11 +972,19 @@ class Game:
         if action == "retry":
             if self.story_level:
                 self.start_story_level(self.story_level)
+            elif self.custom_level_info:
+                self._restart_custom_level()
             else:
+                # Endless modes always restart the very same mode
                 self.start_new_game(getattr(self, "current_mode", "classic"))
         elif action == "menu":
             self.state = GameState.MENU
-            self.ui.state = UIState.MAIN_MENU
+            if (self.custom_level_info or {}).get("editor_test"):
+                # Back to the editor instead of the main menu
+                self.custom_level_info = None
+                self.ui.state = UIState.LEVEL_EDITOR
+            else:
+                self.ui.state = UIState.MAIN_MENU
 
     def _handle_settings_action(self, action):
         """Handle settings action."""
@@ -1166,12 +1260,17 @@ class Game:
                 controls = save_manager.get_controls()
                 key_name = controls.get(f"booster_{i + 1}", [""])[0]
                 if key_name:
-                    from localization import get_key_display_name
-                    key_display = get_key_display_name(key_name)
-                    key_font = font_manager.get_font(9)
-                    key_surf = key_font.render(key_display, True, (180, 180, 200))
-                    key_surf.set_alpha(opacity)
-                    self.screen.blit(key_surf, (x + 2, y + slot_size - 12))
+                    prompt_rect = keyprompts.draw(surface=self.screen,
+                                                  name=keyprompts.for_key(key_name) or "",
+                                                  pos=(x + slot_size // 2, y + slot_size - 9),
+                                                  height=13, center=True)
+                    if prompt_rect is None:
+                        from localization import get_key_display_name
+                        key_display = get_key_display_name(key_name)
+                        key_font = font_manager.get_font(9)
+                        key_surf = key_font.render(key_display, True, (180, 180, 200))
+                        key_surf.set_alpha(opacity)
+                        self.screen.blit(key_surf, (x + 2, y + slot_size - 12))
 
                 if info["is_flashing"]:
                     flash_surf = create_surface_with_alpha(slot_size, slot_size)

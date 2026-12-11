@@ -65,6 +65,14 @@ Mix and match with the mode of your choice — Hardcore + Ghost is a completely 
 - Ship with `levels/level_1.json` through `level_5.json`, plus a `custom_levels/` folder for your own creations
 - Share your levels as plain JSON
 
+### 🔊 Sound
+- 60+ CC0 sound effects from Kenney's **Digital Audio** pack — coins, powerups, stomps, springs, breaking platforms, boosters, shots, UI clicks, chapter completion
+- Every event picks a **random variant**, so nothing turns into a metronome
+- Master volume sits at **32%** by default and is adjustable in **Settings → Sound volume** (a preview plays when you let go of the slider)
+
+### ⌨️ Real key prompts
+- Control bindings are drawn with the **Kenney Input Prompts** key-cap font (`assets/prompts/`), so arrows, Space, Shift, F-keys and letters look like actual keyboard keys instead of text — or tofu squares
+
 ### 🎨 Juice & Visuals
 - **Dynamic squash & stretch** body deformation
 - **Camera screen shake** on impacts
@@ -150,6 +158,8 @@ botyarajump/
 ├── renderer.py          # All drawing routines
 ├── ui.py                # Menus, mode select, HUD, buttons
 ├── icons.py             # Bundled Lucide icon set (ISC)
+├── keyprompts.py        # Kenney key-cap prompts for control bindings
+├── audio.py             # Sound effects (Kenney Digital Audio, CC0)
 ├── level_editor.py      # Grid level builder (undo, brush width, help)
 ├── story_mode.py        # Campaign generation, progression + stars
 ├── daily_quests.py      # Daily challenge generator & tracking
@@ -160,6 +170,8 @@ botyarajump/
 ├── utils.py             # Shared helpers
 ├── assets/fonts/        # Nunito, Comfortaa, JetBrains Mono, Noto Emoji (OFL)
 ├── assets/icons/        # lucide.ttf + codepoints + ISC license
+├── assets/prompts/      # Kenney keyboard prompts (CC0)
+├── assets/audio/        # Kenney digital audio (CC0)
 ├── levels/              # 📁 level_1.json … level_5.json
 ├── custom_levels/       # 📁 your own creations
 ├── save_data.json       # Auto-generated progress
@@ -222,7 +234,7 @@ Add an entry to `shop.py`, then read it in `player.py` at runtime to change jump
 
 ## 🧪 Tests
 
-The project ships a headless test suite (physics, platform collisions, game modes, save-file recovery, localization, story campaign geometry and unlocking, window presets, icon coverage, editor undo):
+The project ships a headless test suite (physics, platform collisions, game modes, save-file recovery, localization, story campaign geometry and unlocking, window presets, icon and key-prompt coverage, sound loading/volume, per-mode retry, editor undo and editor test runs):
 
 ```bash
 pip install -r requirements-dev.txt
@@ -244,8 +256,10 @@ All bundled assets are freely redistributable:
 | **Comfortaa** (titles) | [googlefonts/comfortaa](https://github.com/googlefonts/comfortaa) | SIL OFL 1.1 |
 | **JetBrains Mono** (numbers / HUD) | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 |
 | **Noto Emoji** (emoji fallback) | [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) | SIL OFL 1.1 |
+| **Keyboard prompts** (`assets/prompts/`) | [Kenney Input Prompts](https://kenney.nl/assets/input-prompts) | CC0 1.0 |
+| **Sound effects** (`assets/audio/`) | [Kenney Digital Audio](https://kenney.nl/assets/digital-audio) | CC0 1.0 |
 
-The licence texts live next to the files in `assets/fonts/OFL-*.txt`, and the same credit line is shown on the main menu.
+The licence texts live next to the files (`assets/fonts/OFL-*.txt`, `assets/icons/LICENSE-Lucide.txt`, `assets/prompts/LICENSE-Kenney-InputPrompts.txt`, `assets/audio/kenney_digital-audio/License.txt`), and the same credit line is shown on the main menu.
 
 ---
 

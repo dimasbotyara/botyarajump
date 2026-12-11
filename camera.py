@@ -56,6 +56,17 @@ class Camera:
         self._shake_offset_y = 0
         self.death_line_world_y = self.screen_height
 
+    def jump_to(self, world_y):
+        """Place the camera so ``world_y`` sits near the bottom of the screen.
+
+        Used when a level starts deep inside a tall map (custom levels made in
+        the editor start at the bottom of the grid, not at y=0).
+        """
+        self.y_offset = max(0, world_y - self.screen_height * 0.72)
+        self._target_y = self.y_offset
+        self.highest_y = world_y
+        self.death_line_world_y = self.y_offset + self.screen_height + 50
+
     def update(self, player_world_y, dt):
         """
         Update camera position based on player position.

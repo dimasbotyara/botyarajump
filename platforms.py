@@ -9,6 +9,7 @@ import random
 
 from settings import PLATFORM_WIDTH, PLATFORM_HEIGHT, save_manager
 from utils import clamp
+from audio import sound_manager
 
 
 class Platform:
@@ -152,6 +153,7 @@ class BreakablePlatform(Platform):
             self.breaking = True
             self.crack_level = 2
             save_manager.add_stat("total_breakable_broken")
+            sound_manager.play("break")
             return None
 
         return None
@@ -234,6 +236,7 @@ class SpringPlatform(Platform):
 
         self.spring_compressed = True
         self.spring_timer = 0
+        sound_manager.play("spring")
         return "spring"
 
     def _draw_specific(self, surface, x, y, renderer, theme):

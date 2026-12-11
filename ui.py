@@ -10,12 +10,14 @@ import json
 
 from settings import save_manager, DEFAULT_WIDTH, DEFAULT_HEIGHT, CUSTOM_LEVELS_DIR, STORY_LEVELS_DIR
 from localization import get_text, get_key_display_name
+from keyprompts import keyprompts
 from renderer import font_manager, sprite_renderer
 from icons import icons
 from utils import (
     draw_rounded_rect, draw_text_with_alpha, draw_button,
     draw_slider, draw_toggle, point_in_rect, create_surface_with_alpha,
-    format_time, open_folder, key_name_to_key, darken_color, lighten_color
+    format_time, open_folder, key_name_to_key, darken_color, lighten_color,
+    get_mouse_pos
 )
 
 
@@ -94,6 +96,7 @@ class UI:
 
         # Slider dragging
         self._dragging_slider = None
+        self._settings_slider_tracks = {}
 
         # Stored game results for game over screen
         self.game_over_data = {}
@@ -138,7 +141,7 @@ class UI:
         btn_h = 50
         btn_x = self.screen_width // 2 - btn_w // 2
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         en_rect = pygame.Rect(btn_x, 200, btn_w, btn_h)
         ru_rect = pygame.Rect(btn_x, 270, btn_w, btn_h)
 
@@ -213,7 +216,7 @@ class UI:
         start_y = 135
         gap = 44
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
 
         buttons = [
             (get_text("menu_play"), (60, 140, 60), "play"),
@@ -239,8 +242,8 @@ class UI:
 
         # Attribution (icons and bundled fonts)
         credit_font = font_manager.get_font(9)
-        credit = ("Icons: Lucide (ISC) · Fonts: Nunito, Comfortaa, "
-                  "JetBrains Mono, Noto Emoji (OFL)")
+        credit = ("Icons: Lucide (ISC) · Keys & audio: Kenney (CC0) · "
+                  "Fonts: Nunito, Comfortaa, JetBrains Mono, Noto Emoji (OFL)")
         credit_surf = credit_font.render(credit, True, (225, 228, 238))
         strip = pygame.Rect(self.screen_width // 2 - credit_surf.get_width() // 2 - 8,
                             self.screen_height - 22,
@@ -356,7 +359,7 @@ class UI:
         btn_w = 200
         btn_h = 45
         btn_x = self.screen_width // 2 - btn_w // 2
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
 
         buttons = [
             (get_text("pause_resume"), 260, (60, 140, 60), "play"),
@@ -410,7 +413,7 @@ class UI:
         is_new_record = data.get("is_new_record", False)
         is_story = data.get("story", False)
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
 
         if is_story:
             y_pos = self._draw_story_result(surface, data, coins_earned, mx, my)
@@ -608,7 +611,7 @@ class UI:
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
 
         # Back button
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100),
@@ -655,6 +658,14 @@ class UI:
                                    get_text("settings_hud_opacity"),
                                    opacity, 0, 255, "hud_opacity",
                                    label_font, mx, my, icon="eye")
+        y += item_h + pad
+
+        # --- Sound volume ---
+        volume = save_manager.get_sound_volume()
+        self._draw_setting_slider(surface, content_x, y, content_w, item_h,
+                                   get_text("settings_sound"),
+                                   volume, 0, 100, "sound_volume",
+                                   label_font, mx, my, icon="volume-2")
         y += item_h + pad
 
         # --- Window resolution ---
@@ -728,25 +739,45 @@ class UI:
     def _draw_setting_slider(self, surface, x, y, w, h, label,
                               value, min_val, max_val, key, label_font, mx, my,
                               icon=None):
-        """Draw a settings slider."""
-        rect = pygame.Rect(x, y, w, h)
-        bg = (45, 45, 65)
-        draw_rounded_rect(surface, bg, rect, 8)
+        """Draw a settings slider. The whole row is a drag target."""
+        row_rect = pygame.Rect(x, y, w, h)
+        bg = (52, 54, 76) if row_rect.collidepoint(mx, my) else (45, 45, 65)
+        draw_rounded_rect(surface, bg, row_rect, 8)
 
         label_x = x + 10
         if icon:
-            icons.draw(surface, icon, (x + 10, y + 5), 14, (190, 195, 220))
-            label_x = x + 28
+            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            label_x = x + 36
 
-        label_surf = label_font.render(f"{label}: {int(value)}", True, (200, 200, 220))
+        label_surf = label_font.render(label, True, (200, 200, 220))
         surface.blit(label_surf, (label_x, y + 5))
 
-        slider_x = x + 10
-        slider_y = y + 28
-        slider_w = w - 20
-        slider_rect = draw_slider(surface, slider_x, slider_y, slider_w, 16,
-                                   value, min_val, max_val)
-        self._settings_rects[key] = pygame.Rect(slider_x, slider_y, slider_w, 16)
+        percent = int(round((value - min_val) / max(1, (max_val - min_val)) * 100))
+        value_surf = font_manager.get_mono_font(12).render(f"{percent}%", True,
+                                                            (150, 200, 255))
+        surface.blit(value_surf, (x + w - value_surf.get_width() - 10, y + 6))
+
+        slider_x = x + 14
+        slider_w = w - 28
+        slider_y = y + 30
+        track = pygame.Rect(slider_x, slider_y + 4, slider_w, 8)
+        pygame.draw.rect(surface, (30, 32, 48), track, border_radius=4)
+
+        fill_w = int((value - min_val) / max(1, (max_val - min_val)) * slider_w)
+        if fill_w > 0:
+            pygame.draw.rect(surface, (100, 170, 255),
+                             (track.x, track.y, fill_w, track.h), border_radius=4)
+
+        knob_x = slider_x + fill_w
+        knob_y = track.centery
+        pygame.draw.circle(surface, (245, 248, 255), (knob_x, knob_y), 9)
+        pygame.draw.circle(surface, (120, 140, 200), (knob_x, knob_y), 9, 2)
+
+        # Interaction: the bar plus generous padding around it
+        self._settings_rects[key] = pygame.Rect(slider_x - 10, slider_y - 2,
+                                                slider_w + 20, 20)
+        self._settings_rects[key + "_row"] = row_rect
+        self._settings_slider_tracks[key] = (slider_x, slider_w, min_val, max_val)
 
     def _draw_setting_toggle(self, surface, x, y, w, h, label,
                               value, key, label_font, mx, my, icon=None):
@@ -769,6 +800,20 @@ class UI:
         draw_toggle(surface, toggle_x, toggle_y, 45, 24, value)
 
         self._settings_rects[key] = rect
+
+    def _set_slider_from_mouse(self, key, mouse_x):
+        """Move the given settings slider to the mouse position."""
+        tracks = getattr(self, "_settings_slider_tracks", {})
+        if key not in tracks:
+            return
+        track_x, track_w, min_val, max_val = tracks[key]
+        rel = (mouse_x - track_x) / max(1, track_w)
+        rel = max(0.0, min(1.0, rel))
+        value = int(round(min_val + rel * (max_val - min_val)))
+        if key == "hud_opacity":
+            save_manager.set_hud_opacity(value, persist=False)
+        elif key == "sound_volume":
+            save_manager.set_sound_volume(value, persist=False)
 
     def handle_settings(self, event):
         """Handle settings interactions. Returns 'back' or None."""
@@ -830,24 +875,27 @@ class UI:
                 save_manager.data["settings"] = defaults["settings"]
                 save_manager.save()
 
-            # HUD Opacity slider
-            if "hud_opacity" in rects:
-                slider_rect = rects["hud_opacity"]
-                if slider_rect.collidepoint(mx, my):
-                    self._dragging_slider = "hud_opacity"
+            # Sliders: press anywhere on the row and drag
+            for slider_key in ("hud_opacity", "sound_volume"):
+                if slider_key in rects:
+                    hit_rect = rects.get(slider_key + "_row", rects[slider_key])
+                    if hit_rect.collidepoint(mx, my):
+                        self._dragging_slider = slider_key
+                        self._set_slider_from_mouse(slider_key, mx)
+                        break
 
         elif event.type == pygame.MOUSEBUTTONUP:
+            if self._dragging_slider == "sound_volume":
+                # Little preview so the new volume can be judged immediately
+                from audio import sound_manager
+                sound_manager.play("powerup")
+            if self._dragging_slider:
+                save_manager.save()
             self._dragging_slider = None
 
         elif event.type == pygame.MOUSEMOTION:
-            if self._dragging_slider == "hud_opacity":
-                rects = getattr(self, '_settings_rects', {})
-                if "hud_opacity" in rects:
-                    slider_rect = rects["hud_opacity"]
-                    rel_x = event.pos[0] - slider_rect.x
-                    pct = max(0, min(1, rel_x / slider_rect.width))
-                    val = int(pct * 255)
-                    save_manager.set_hud_opacity(val)
+            if self._dragging_slider:
+                self._set_slider_from_mouse(self._dragging_slider, event.pos[0])
 
         elif event.type == pygame.MOUSEWHEEL:
             self.settings_scroll -= event.y * 20
@@ -860,119 +908,101 @@ class UI:
     # ==================================================
 
     def draw_controls(self, surface):
-        """Draw controls rebinding screen."""
-        surface.fill((30, 30, 50))
+        """Draw the controls rebinding screen with real key caps."""
+        surface.fill((26, 28, 44))
 
         title = get_text("settings_controls")
-        title_font = font_manager.get_font(24)
-        title_surf = title_font.render(title, True, (255, 255, 255))
+        title_surf = font_manager.get_title_font(22).render(title, True, (255, 255, 255))
         surface.blit(title_surf,
-                     (self.screen_width // 2 - title_surf.get_width() // 2, 15))
+                     (self.screen_width // 2 - title_surf.get_width() // 2, 14))
 
-        # Back button
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
-        draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
+        draw_button(surface, get_text("menu_back"), font_manager.get_font(13),
                      (10, 10, 80, 35), (80, 80, 100),
-                     hover=back_rect.collidepoint(mx, my))
+                     hover=back_rect.collidepoint(mx, my), icon="back", icon_size=14)
 
         controls = save_manager.get_controls()
         actions = ["left", "right", "shoot", "pause",
                    "booster_1", "booster_2", "booster_3", "booster_4"]
 
-        y = 60
-        row_h = 45
-        label_font = font_manager.get_font(14)
-        key_font = font_manager.get_font(13)
+        y = 52
+        row_h = 50
+        label_font = font_manager.get_bold_font(13)
+        fallback_font = font_manager.get_mono_font(11)
 
         self._control_rects = {}
 
         for action in actions:
-            label_key = f"control_{action}"
-            label = get_text(label_key)
-
-            bindings = controls.get(action, ["", ""])
+            label = get_text(f"control_{action}")
+            bindings = list(controls.get(action, ["", ""]))
             while len(bindings) < 2:
                 bindings.append("")
 
-            # Row background
             row_rect = pygame.Rect(10, y, self.screen_width - 20, row_h)
-            draw_rounded_rect(surface, (45, 45, 65), row_rect, 6)
+            draw_rounded_rect(surface, (44, 47, 68), row_rect, 8)
 
-            # Label
-            label_surf = label_font.render(label, True, (200, 200, 220))
-            surface.blit(label_surf, (20, y + row_h // 2 - label_surf.get_height() // 2))
+            label_surf = label_font.render(label, True, (205, 210, 230))
+            surface.blit(label_surf,
+                         (20, y + row_h // 2 - label_surf.get_height() // 2))
 
-            # Slot buttons
-            slot_w = 80
+            slot_w = 84
+            slot_h = row_h - 12
             for slot in range(2):
-                slot_x = self.screen_width - 20 - (2 - slot) * (slot_w + 10)
-                slot_rect = pygame.Rect(slot_x, y + 6, slot_w, row_h - 12)
+                slot_x = self.screen_width - 16 - (2 - slot) * (slot_w + 8)
+                slot_rect = pygame.Rect(slot_x, y + 6, slot_w, slot_h)
 
                 is_rebinding = (self._rebinding and self._rebind_action == action
                                 and self._rebind_slot == slot)
-                slot_hover = slot_rect.collidepoint(mx, my)
+                hover = slot_rect.collidepoint(mx, my)
 
                 if is_rebinding:
-                    bg_color = (120, 80, 40)
-                    text = get_text("press_key")
-                elif slot_hover:
-                    bg_color = (70, 70, 100)
-                    text = get_key_display_name(bindings[slot])
+                    bg_color = (150, 100, 45)
+                elif hover:
+                    bg_color = (72, 76, 108)
                 else:
-                    bg_color = (55, 55, 80)
-                    text = get_key_display_name(bindings[slot])
+                    bg_color = (56, 60, 86)
+                draw_rounded_rect(surface, bg_color, slot_rect, 7)
+                if is_rebinding:
+                    pygame.draw.rect(surface, (255, 210, 120), slot_rect,
+                                     width=2, border_radius=7)
 
-                draw_button(surface, text, key_font,
-                             (slot_x, y + 6, slot_w, row_h - 12),
-                             bg_color, border_radius=6)
+                key_name = bindings[slot]
+                prompt_rect = keyprompts.draw_key(
+                    surface, key_name, slot_rect.center, slot_h - 10, center=True)
 
-                # Slot label
-                slot_label = f"{get_text('slot')} {slot + 1}"
-                slot_label_font = font_manager.get_font(9)
-                slot_label_surf = slot_label_font.render(slot_label, True, (120, 120, 140))
-                surface.blit(slot_label_surf, (slot_x + 2, y + 2))
+                if is_rebinding:
+                    text = get_text("press_key")
+                    text_surf = font_manager.get_bold_font(10).render(
+                        text, True, (255, 240, 210))
+                    surface.blit(text_surf, (slot_rect.centerx - text_surf.get_width() // 2,
+                                             slot_rect.bottom - 12))
+                elif prompt_rect is None:
+                    # No prompt available: fall back to the key's text name
+                    text = get_key_display_name(key_name)
+                    text_surf = fallback_font.render(text, True, (225, 228, 240))
+                    surface.blit(text_surf,
+                                 (slot_rect.centerx - text_surf.get_width() // 2,
+                                  slot_rect.centery - text_surf.get_height() // 2))
 
                 self._control_rects[(action, slot)] = slot_rect
 
             y += row_h + 4
 
+        hint = font_manager.get_font(10).render(get_text("controls_hint"), True,
+                                                (130, 136, 165))
+        surface.blit(hint, (self.screen_width // 2 - hint.get_width() // 2,
+                            self.screen_height - 28))
+
     def handle_controls(self, event):
         """Handle controls screen. Returns 'back' or None."""
         if self._rebinding:
             if event.type == pygame.KEYDOWN:
-                key_name = f"K_{pygame.key.name(event.key)}"
-                # Normalize
-                key_name = key_name.upper().replace(" ", "_")
+                from utils import key_constant_from_code
 
-                # Special keys
-                key_map = {
-                    "K_LEFT": "K_LEFT",
-                    "K_RIGHT": "K_RIGHT",
-                    "K_UP": "K_UP",
-                    "K_DOWN": "K_DOWN",
-                    "K_SPACE": "K_SPACE",
-                    "K_RETURN": "K_RETURN",
-                    "K_ESCAPE": "K_ESCAPE",
-                    "K_TAB": "K_TAB",
-                    "K_BACKSPACE": "K_BACKSPACE",
-                    "K_LSHIFT": "K_LSHIFT",
-                    "K_RSHIFT": "K_RSHIFT",
-                    "K_LCTRL": "K_LCTRL",
-                    "K_RCTRL": "K_RCTRL",
-                    "K_LALT": "K_LALT",
-                    "K_RALT": "K_RALT",
-                }
-
-                # Try to get proper name
-                proper_name = pygame.key.name(event.key)
-                final_name = f"K_{proper_name}"
-
-                # Check known names
-                for known_key, known_val in key_map.items():
-                    if known_key.lower() == final_name.lower():
-                        final_name = known_val
-                        break
+                final_name = key_constant_from_code(event.key)
+                if not final_name:
+                    final_name = f"K_{pygame.key.name(event.key)}"
 
                 save_manager.set_control(self._rebind_action, self._rebind_slot, final_name)
                 self._rebinding = False
@@ -1024,7 +1054,7 @@ class UI:
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
 
         # Back button
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100),
@@ -1148,7 +1178,7 @@ class UI:
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100),
@@ -1229,7 +1259,7 @@ class UI:
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 12))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(13),
                      (10, 10, 80, 35), (80, 80, 100),
@@ -1374,7 +1404,7 @@ class UI:
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100),
@@ -1457,7 +1487,7 @@ class UI:
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf, (self.screen_width // 2 - title_surf.get_width() // 2, 20))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100), hover=back_rect.collidepoint(mx, my))
@@ -1548,7 +1578,7 @@ class UI:
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf, (self.screen_width // 2 - title_surf.get_width() // 2, 18))
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
                      (10, 10, 80, 35), (80, 80, 100), hover=back_rect.collidepoint(mx, my))
