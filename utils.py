@@ -142,9 +142,21 @@ def draw_rounded_rect(surface, color, rect, radius=10, alpha=255):
 
 
 def draw_button(surface, text, font, rect, color, text_color=(255, 255, 255),
-                hover=False, alpha=255, border_radius=12):
-    """Draw a styled button."""
+                hover=False, alpha=255, border_radius=12, disabled=False,
+                icon=None, icon_size=None):
+    """Draw a styled button with an optional Lucide icon.
+
+    ``disabled=True`` greys the button out; the old signature did not accept
+    this (the daily quests screen crashed on it).
+    """
+    from icons import icons
+
     x, y, w, h = rect
+
+    if disabled:
+        color = (58, 58, 72)
+        text_color = (145, 145, 160)
+        hover = False
 
     # Background
     bg_color = lighten_color(color, 1.2) if hover else color
@@ -153,6 +165,8 @@ def draw_button(surface, text, font, rect, color, text_color=(255, 255, 255),
     # Border
     if hover:
         border_color = lighten_color(color, 1.5)
+    elif disabled:
+        border_color = (75, 75, 90)
     else:
         border_color = darken_color(color, 0.7)
 
@@ -164,11 +178,29 @@ def draw_button(surface, text, font, rect, color, text_color=(255, 255, 255),
     else:
         pygame.draw.rect(surface, border_color, rect, width=2, border_radius=border_radius)
 
-    # Text
-    draw_text_with_alpha(surface, text, font, text_color, x + w // 2, y + h // 2,
-                         alpha, anchor="center")
+    # Optional icon, drawn to the left of the label
+    icon_w = 0
+    if icon:
+        size = icon_size or max(14, min(h - 14, 24))
+        icon_surf = icons.render(icon, size, text_color, alpha)
+        if icon_surf is not None:
+            icon_w = icon_surf.get_width() + 8
 
-    return pygame.Rect(rect)
+    text_surf = font.render(str(text), True, text_color)
+    if alpha < 255:
+        text_surf.set_alpha(alpha)
+
+    group_w = icon_w + text_surf.get_width()
+    start_x = x + (w - group_w) // 2
+
+    if icon_w:
+        size = icon_size or max(14, min(h - 14, 24))
+        icons.draw(surface, icon, (start_x, y + h // 2 - size // 2), size,
+                   text_color, alpha)
+        start_x += icon_w
+
+    surface.blit(text_surf, (start_x, y + h // 2 - text_surf.get_height() // 2))
+    return pygame.Rect(x, y, w, h)
 
 
 def draw_slider(surface, x, y, width, height, value, min_val=0, max_val=1,

@@ -567,38 +567,6 @@ class Player:
             scale_y=self.scale_y
         )
 
-        # Draw wrapping ghost (if near edge)
-        if self.x < 0:
-            renderer.draw_player(
-                surface,
-                int(screen_x + self.screen_width), int(screen_y),
-                self.width, self.height,
-                skin_id=skin_id,
-                facing_right=self.facing_right,
-                velocity_y=self.vy,
-                is_shooting=self.is_shooting,
-                has_shield=self.has_shield or self.shield_booster_active,
-                has_jetpack=self.has_jetpack,
-                has_blaster=self.has_blaster,
-                scale_x=self.scale_x,
-                scale_y=self.scale_y
-            )
-        elif self.x + self.width > self.screen_width:
-            renderer.draw_player(
-                surface,
-                int(screen_x - self.screen_width), int(screen_y),
-                self.width, self.height,
-                skin_id=skin_id,
-                facing_right=self.facing_right,
-                velocity_y=self.vy,
-                is_shooting=self.is_shooting,
-                has_shield=self.has_shield or self.shield_booster_active,
-                has_jetpack=self.has_jetpack,
-                has_blaster=self.has_blaster,
-                scale_x=self.scale_x,
-                scale_y=self.scale_y
-            )
-
         # Draw bullets
         for bullet in self.bullets:
             bx, by = camera.world_to_screen(bullet.x, bullet.y)

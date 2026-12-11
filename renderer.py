@@ -17,73 +17,211 @@ from utils import (
 )
 
 
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+FONT_DIR = os.path.join(ASSETS_DIR, "fonts")
+
+# Bundled fonts (see assets/fonts/README.md for sources and licenses).
+# The game no longer depends on system fonts: on a bare system the old code
+# fell back to pygame's built-in font, which has no Cyrillic and looked poor.
+FONT_FILES = {
+    "body": "Nunito-Regular.ttf",          # default UI / body text
+    "bold": "Nunito-Bold.ttf",
+    "black": "Nunito-ExtraBold.ttf",
+    "title": "Comfortaa-Bold.ttf",         # headings, logo
+    "title_medium": "Comfortaa-SemiBold.ttf",
+    "mono": "JetBrainsMono-Bold.ttf",      # numbers, scores, timers
+    "emoji": "NotoEmoji-Regular.ttf",      # monochrome emoji fallback
+}
+
+# Everything from arrows upwards is missing from the text faces, so those
+# glyphs are pulled from the bundled Noto Emoji font.
+SYMBOL_MIN_CODEPOINT = 0x2190
+_ZERO_WIDTH_CHARS = ("\ufe0f", "\ufe0e", "\u200d")
+
+
+class RichFont:
+    """A ``pygame.font.Font``-compatible wrapper with an emoji fallback.
+
+    Existing code calls ``font.render(text, True, color)`` everywhere. This
+    wrapper keeps that API but splits the string into runs and renders the
+    emoji/symbol characters with a font that actually has them. Without it,
+    strings like ``"⏱ 12.3s"`` showed tofu boxes on systems without an emoji
+    font (or lost their Latin text when the emoji font was used for the whole
+    line).
+    """
+
+    def __init__(self, manager, role, size):
+        self.manager = manager
+        self.role = role
+        self.size = size
+        self._primary = manager._load(role, size)
+        self._symbol = manager._load("emoji", size)
+
+    # -- pygame.font.Font API bits that the game relies on -----------------
+
+    def render(self, text, antialias=True, color=(255, 255, 255), background=None):
+        text = str(text)
+        if not self._needs_symbols(text):
+            return self._primary.render(text, antialias, color, background)
+
+        primary = self._primary
+        symbol = self._symbol
+        baseline = primary.get_ascent()
+        height = max(primary.get_height(), symbol.get_height())
+
+        runs = self._split_runs(text)
+        pieces = []
+        total_w = 0
+        for chunk, use_symbol in runs:
+            font = symbol if use_symbol else primary
+            surf = font.render(chunk, antialias, color)
+            offset = baseline - font.get_ascent()
+            pieces.append((surf, total_w, offset))
+            total_w += surf.get_width()
+
+        out = pygame.Surface((max(1, total_w), height), pygame.SRCALPHA)
+        for surf, x, offset in pieces:
+            out.blit(surf, (x, offset))
+
+        if background is not None:
+            bg = pygame.Surface((max(1, total_w), height))
+            bg.fill(background)
+            bg.blit(out, (0, 0))
+            out = bg
+        return out
+
+    def size(self, text):
+        text = str(text)
+        if not self._needs_symbols(text):
+            return self._primary.size(text)
+        width = 0
+        for chunk, use_symbol in self._split_runs(text):
+            font = self._symbol if use_symbol else self._primary
+            width += font.size(chunk)[0]
+        return (width, max(self._primary.get_height(), self._symbol.get_height()))
+
+    def get_height(self):
+        return max(self._primary.get_height(), self._symbol.get_height())
+
+    def get_ascent(self):
+        return self._primary.get_ascent()
+
+    def get_descent(self):
+        return self._primary.get_descent()
+
+    def get_linesize(self):
+        return self._primary.get_linesize()
+
+    # -- helpers -----------------------------------------------------------
+
+    @staticmethod
+    def _is_symbol(ch):
+        return ord(ch) >= SYMBOL_MIN_CODEPOINT and ch not in _ZERO_WIDTH_CHARS
+
+    def _needs_symbols(self, text):
+        return any(self._is_symbol(ch) for ch in text)
+
+    def _split_runs(self, text):
+        runs = []
+        for ch in text:
+            if ch in _ZERO_WIDTH_CHARS:
+                continue
+            use_symbol = self._is_symbol(ch)
+            if runs and runs[-1][1] == use_symbol:
+                runs[-1][0].append(ch)
+            else:
+                runs.append([[ch], use_symbol])
+        return [("".join(chars), flag) for chars, flag in runs]
+
+
 class FontManager:
-    """Manages fonts with Cyrillic and emoji support."""
+    """Loads bundled fonts by role, with graceful fallbacks."""
 
     def __init__(self):
-        self.fonts = {}
-        self.emoji_fonts = {}
-        self._init_font_paths()
+        self._fonts = {}
+        self._wrappers = {}
+        self._system_main = get_system_font_path()
+        self._system_emoji = get_emoji_font_path()
 
-    def _init_font_paths(self):
-        """Find available font paths."""
-        self.main_font_path = get_system_font_path()
-        self.emoji_font_path = get_emoji_font_path()
+    def _font_path(self, role):
+        filename = FONT_FILES.get(role)
+        if not filename:
+            return None
+        path = os.path.join(FONT_DIR, filename)
+        return path if os.path.exists(path) else None
 
-        if self.main_font_path is None:
-            print("Warning: No system font found, using pygame default")
+    def _load(self, role, size):
+        key = (role, size)
+        if key in self._fonts:
+            return self._fonts[key]
+
+        path = self._font_path(role)
+        font = None
+        if path:
+            try:
+                font = pygame.font.Font(path, size)
+            except Exception:
+                font = None
+        if font is None and role == "emoji" and self._system_emoji:
+            try:
+                font = pygame.font.Font(self._system_emoji, size)
+            except Exception:
+                font = None
+        if font is None and self._system_main:
+            try:
+                font = pygame.font.Font(self._system_main, size)
+            except Exception:
+                font = None
+        if font is None:
+            font = pygame.font.Font(None, size)
+
+        self._fonts[key] = font
+        return font
+
+    def _wrapper(self, role, size):
+        key = (role, size)
+        if key not in self._wrappers:
+            self._wrappers[key] = RichFont(self, role, size)
+        return self._wrappers[key]
+
+    # Role-based accessors -------------------------------------------------
 
     def get_font(self, size):
-        """Get a font that supports Cyrillic."""
-        if size not in self.fonts:
-            try:
-                if self.main_font_path:
-                    self.fonts[size] = pygame.font.Font(self.main_font_path, size)
-                else:
-                    # Fallback to pygame default
-                    self.fonts[size] = pygame.font.Font(None, size)
-            except Exception:
-                self.fonts[size] = pygame.font.Font(None, size)
-        return self.fonts[size]
+        """Body font (Nunito) with emoji fallback."""
+        return self._wrapper("body", size)
+
+    def get_bold_font(self, size):
+        return self._wrapper("bold", size)
+
+    def get_black_font(self, size):
+        return self._wrapper("black", size)
+
+    def get_title_font(self, size):
+        """Rounded display font for headings and the logo."""
+        return self._wrapper("title", size)
+
+    def get_subtitle_font(self, size):
+        return self._wrapper("title_medium", size)
+
+    def get_mono_font(self, size):
+        """Monospaced font for scores, timers and statistics."""
+        return self._wrapper("mono", size)
 
     def get_emoji_font(self, size):
-        """Get a font that supports emoji."""
-        if size not in self.emoji_fonts:
-            try:
-                if self.emoji_font_path:
-                    self.emoji_fonts[size] = pygame.font.Font(self.emoji_font_path, size)
-                else:
-                    self.emoji_fonts[size] = self.get_font(size)
-            except Exception:
-                self.emoji_fonts[size] = self.get_font(size)
-        return self.emoji_fonts[size]
+        return self._wrapper("emoji", size)
+
+    # Text helpers ---------------------------------------------------------
 
     def render_text(self, text, size, color, alpha=255):
         """Render text with proper font, returns surface."""
-        font = self.get_font(size)
-        surf = font.render(text, True, color)
+        surf = self.get_font(size).render(text, True, color)
         if alpha < 255:
             surf.set_alpha(alpha)
         return surf
 
     def render_text_with_emoji(self, text, size, color, alpha=255):
-        """Render text that might contain emoji."""
-        # Check if text contains emoji-range characters
-        has_emoji = any(ord(c) > 0x2600 for c in text)
-
-        if has_emoji and self.emoji_font_path:
-            font = self.get_emoji_font(size)
-        else:
-            font = self.get_font(size)
-
-        try:
-            surf = font.render(text, True, color)
-        except Exception:
-            # Fallback: strip emoji and render with main font
-            clean_text = ''.join(c for c in text if ord(c) < 0x2600)
-            font = self.get_font(size)
-            surf = font.render(clean_text, True, color)
-
+        """Render text that may contain emoji (fallback is automatic now)."""
+        surf = self.get_font(size).render(text, True, color)
         if alpha < 255:
             surf.set_alpha(alpha)
         return surf

@@ -285,6 +285,72 @@ ACHIEVEMENT_DEFS = [
     },
 ]
 
+# Per-achievement Lucide icons (falls back to the category icon)
+ACHIEVEMENT_ICONS = {
+    "ach_first_jump": "footprints",
+    "ach_100_jumps": "footprints",
+    "ach_1000_jumps": "trending-up",
+    "ach_10000_jumps": "rocket",
+    "ach_score_500": "star",
+    "ach_score_1000": "star",
+    "ach_score_5000": "medal",
+    "ach_score_10000": "trophy",
+    "ach_score_50000": "crown",
+    "ach_first_kill": "swords",
+    "ach_10_kills": "swords",
+    "ach_50_kills": "skull",
+    "ach_kill_all_types": "crosshair",
+    "ach_5_kills_one_game": "zap",
+    "ach_10_coins": "coins",
+    "ach_100_coins": "coins",
+    "ach_500_coins": "banknote",
+    "ach_1000_coins": "gem",
+    "ach_combo_3": "flame",
+    "ach_combo_5": "flame",
+    "ach_combo_10": "flame",
+    "ach_use_jetpack": "rocket",
+    "ach_use_all_powerups": "sparkles",
+    "ach_10_springs": "orbit",
+    "ach_first_purchase": "shopping-bag",
+    "ach_buy_all": "shopping-cart",
+    "ach_save_500": "piggy-bank",
+    "ach_100_platforms": "layers",
+    "ach_50_breakable": "hammer",
+    "ach_moving_platform": "move",
+    "ach_story_level_1": "book-open",
+    "ach_story_complete": "flag",
+    "ach_story_all_stars": "medal",
+    "ach_10_games": "gamepad-2",
+    "ach_100_games": "gamepad-2",
+    "ach_fall_1000": "arrow-down",
+    "ach_1_hour": "clock",
+    "ach_change_language": "languages",
+    "ach_open_settings": "settings",
+    "ach_create_level": "pencil-ruler",
+}
+
+CATEGORY_ICONS = {
+    "jumps": "footprints",
+    "score": "star",
+    "enemies": "swords",
+    "coins": "coins",
+    "combo": "flame",
+    "powerups": "sparkles",
+    "shop": "shopping-bag",
+    "platforms": "layers",
+    "story": "book-open",
+    "misc": "gamepad-2",
+}
+
+
+def get_achievement_icon(achievement_def):
+    """Return the Lucide icon name for an achievement definition."""
+    ach_id = achievement_def.get("id")
+    if ach_id in ACHIEVEMENT_ICONS:
+        return ACHIEVEMENT_ICONS[ach_id]
+    return CATEGORY_ICONS.get(achievement_def.get("category"), "trophy")
+
+
 # Categories for display grouping
 ACHIEVEMENT_CATEGORIES = [
     ("jumps", "Jumps / Прыжки"),
@@ -429,54 +495,66 @@ class AchievementManager:
             notif.update(dt)
         self.notifications = [n for n in self.notifications if n.alive]
 
-    def draw_notifications(self, surface, screen_width):
-        """Draw achievement unlock notifications."""
+    def draw_notifications(self, surface, screen_width, top=10):
+        """Draw achievement unlock notifications (slide in, hold, fade out)."""
         from renderer import font_manager
         from localization import get_text
+        from icons import icons
 
         for i, notif in enumerate(self.notifications):
-            y_offset = notif.get_y_offset() + i * 65
             alpha = notif.get_alpha()
-
             if alpha <= 0:
                 continue
 
-            # Notification box
-            box_width = min(300, screen_width - 20)
-            box_height = 55
-            box_x = screen_width // 2 - box_width // 2
-            box_y = 10 + int(y_offset)
+            y_offset = notif.get_y_offset() + i * 66
 
-            # Background
+            box_width = min(310, screen_width - 20)
+            box_height = 58
+            box_x = screen_width // 2 - box_width // 2
+            box_y = top + int(y_offset)
+
             bg_surf = create_surface_with_alpha(box_width, box_height)
-            pygame.draw.rect(bg_surf, (40, 40, 60, min(220, alpha)),
-                             (0, 0, box_width, box_height), border_radius=10)
+            pygame.draw.rect(bg_surf, (34, 36, 52, min(235, alpha)),
+                             (0, 0, box_width, box_height), border_radius=12)
             pygame.draw.rect(bg_surf, (255, 200, 50, alpha),
-                             (0, 0, box_width, box_height), width=2, border_radius=10)
+                             (0, 0, box_width, box_height), width=2, border_radius=12)
+
+            # Gold badge with the achievement's own icon
+            badge = pygame.Rect(10, 10, box_height - 20, box_height - 20)
+            pygame.draw.rect(bg_surf, (255, 200, 60, alpha), badge, border_radius=9)
             surface.blit(bg_surf, (box_x, box_y))
 
-            # Trophy icon
-            from renderer import sprite_renderer
-            icon_size = 30
-            icon_x = box_x + 10
-            icon_y = box_y + box_height // 2 - icon_size // 2
-            sprite_renderer.draw_achievement_icon(surface, icon_x, icon_y,
-                                                   icon_size, unlocked=True)
+            icon_name = None
+            ach_def = next((a for a in ACHIEVEMENT_DEFS
+                            if a["id"] == notif.achievement_id), None)
+            if ach_def:
+                icon_name = get_achievement_icon(ach_def)
+            if icon_name:
+                icons.draw(surface, icon_name,
+                           (box_x + badge.centerx - 11, box_y + badge.centery - 11),
+                           22, (45, 40, 30), alpha=alpha)
 
-            # Text
+            # Texts
             ach_name = get_text(notif.achievement_id)
-            unlocked_text = get_text("achievements_unlocked")
+            unlocked_text = get_text("achievements_unlocked").upper()
 
-            name_font = font_manager.get_font(16)
-            unlock_font = font_manager.get_font(12)
+            text_x = box_x + badge.right + 10
+            text_w = box_x + box_width - text_x - 10
 
-            name_surf = name_font.render(ach_name, True, (255, 255, 255))
-            name_surf.set_alpha(alpha)
-            unlock_surf = unlock_font.render(unlocked_text, True, (255, 200, 50))
+            unlock_font = font_manager.get_bold_font(10)
+            unlock_surf = unlock_font.render(unlocked_text, True, (255, 205, 70))
             unlock_surf.set_alpha(alpha)
+            surface.blit(unlock_surf, (text_x, box_y + 10))
 
-            text_x = icon_x + icon_size + 10
-            surface.blit(unlock_surf, (text_x, box_y + 8))
+            name_font = font_manager.get_bold_font(14)
+            name_surf = name_font.render(ach_name, True, (255, 255, 255))
+            if name_surf.get_width() > text_w:
+                # Clip long names instead of spilling out of the box
+                clipped = ach_name
+                while clipped and name_font.size(clipped + "...")[0] > text_w:
+                    clipped = clipped[:-1]
+                name_surf = name_font.render(clipped + "...", True, (255, 255, 255))
+            name_surf.set_alpha(alpha)
             surface.blit(name_surf, (text_x, box_y + 25))
 
     def get_total_count(self):

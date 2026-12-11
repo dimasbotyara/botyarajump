@@ -11,6 +11,7 @@ import json
 from settings import save_manager, DEFAULT_WIDTH, DEFAULT_HEIGHT, CUSTOM_LEVELS_DIR, STORY_LEVELS_DIR
 from localization import get_text, get_key_display_name
 from renderer import font_manager, sprite_renderer
+from icons import icons
 from utils import (
     draw_rounded_rect, draw_text_with_alpha, draw_button,
     draw_slider, draw_toggle, point_in_rect, create_surface_with_alpha,
@@ -184,24 +185,26 @@ class UI:
 
         # Title with bounce
         bounce = math.sin(self._anim_time * 2) * 5
-        logo_font = font_manager.get_font(42)
+        logo_font = font_manager.get_title_font(40)
         logo_surf = logo_font.render("botyarajump", True, (100, 220, 100))
         surface.blit(logo_surf,
                      (self.screen_width // 2 - logo_surf.get_width() // 2,
                       30 + int(bounce)))
 
         # High score
-        hs_font = font_manager.get_font(16)
+        hs_font = font_manager.get_mono_font(15)
         hs_text = f"{get_text('hud_high_score')}: {save_manager.high_score}"
         hs_surf = hs_font.render(hs_text, True, (255, 215, 0))
         surface.blit(hs_surf,
-                     (self.screen_width // 2 - hs_surf.get_width() // 2, 80))
+                     (self.screen_width // 2 - hs_surf.get_width() // 2, 78))
 
-        # Coins
-        coins_text = f"{save_manager.coins} coins"
+        # Coins (icon + amount)
+        coins_text = f"{save_manager.coins}"
         coins_surf = hs_font.render(coins_text, True, (255, 215, 0))
-        surface.blit(coins_surf,
-                     (self.screen_width // 2 - coins_surf.get_width() // 2, 100))
+        coins_w = coins_surf.get_width() + 22
+        coins_x = self.screen_width // 2 - coins_w // 2
+        icons.draw(surface, "coins", (coins_x, 99), 15, (255, 215, 0))
+        surface.blit(coins_surf, (coins_x + 22, 98))
 
         # Menu buttons
         btn_w = 220
@@ -213,26 +216,40 @@ class UI:
         mx, my = pygame.mouse.get_pos()
 
         buttons = [
-            (get_text("menu_play"), (60, 140, 60)),
-            (get_text("menu_story"), (60, 100, 140)),
-            (get_text("menu_shop"), (140, 100, 40)),
-            (get_text("menu_quests"), (140, 80, 100)),
-            (get_text("menu_achievements"), (120, 80, 140)),
-            (get_text("menu_statistics"), (80, 100, 120)),
-            (get_text("menu_editor"), (100, 80, 60)),
-            (get_text("menu_custom_levels"), (80, 80, 100)),
-            (get_text("menu_settings"), (80, 80, 100)),
-            (get_text("menu_quit"), (120, 50, 50)),
+            (get_text("menu_play"), (60, 140, 60), "play"),
+            (get_text("menu_story"), (60, 100, 140), "story"),
+            (get_text("menu_shop"), (140, 100, 40), "shop"),
+            (get_text("menu_quests"), (140, 80, 100), "quests"),
+            (get_text("menu_achievements"), (120, 80, 140), "achievements"),
+            (get_text("menu_statistics"), (80, 100, 120), "statistics"),
+            (get_text("menu_editor"), (100, 80, 60), "editor"),
+            (get_text("menu_custom_levels"), (80, 80, 100), "custom_levels"),
+            (get_text("menu_settings"), (80, 80, 100), "settings"),
+            (get_text("menu_quit"), (120, 50, 50), "quit"),
         ]
 
         self._menu_buttons = []
-        for i, (text, color) in enumerate(buttons):
+        for i, (text, color, icon) in enumerate(buttons):
             y = start_y + i * gap
             rect = pygame.Rect(btn_x, y, btn_w, btn_h)
             hover = rect.collidepoint(mx, my)
-            draw_button(surface, text, font_manager.get_font(15),
-                        (btn_x, y, btn_w, btn_h), color, hover=hover)
+            draw_button(surface, text, font_manager.get_bold_font(15),
+                        (btn_x, y, btn_w, btn_h), color, hover=hover, icon=icon)
             self._menu_buttons.append(rect)
+
+        # Attribution (icons and bundled fonts)
+        credit_font = font_manager.get_font(9)
+        credit = ("Icons: Lucide (ISC) · Fonts: Nunito, Comfortaa, "
+                  "JetBrains Mono, Noto Emoji (OFL)")
+        credit_surf = credit_font.render(credit, True, (225, 228, 238))
+        strip = pygame.Rect(self.screen_width // 2 - credit_surf.get_width() // 2 - 8,
+                            self.screen_height - 22,
+                            credit_surf.get_width() + 16, 18)
+        strip_surf = create_surface_with_alpha(strip.w, strip.h)
+        pygame.draw.rect(strip_surf, (15, 18, 28, 130), (0, 0, strip.w, strip.h),
+                         border_radius=6)
+        surface.blit(strip_surf, (strip.x, strip.y))
+        surface.blit(credit_surf, (strip.x + 8, strip.y + 3))
 
     def handle_main_menu(self, event):
         """Handle main menu clicks. Returns action string or None."""
@@ -264,29 +281,58 @@ class UI:
         if opacity <= 0:
             return
 
-        font = font_manager.get_font(18)
-        small_font = font_manager.get_font(14)
+        font = font_manager.get_mono_font(17)
+        small_font = font_manager.get_mono_font(12)
 
-        # Score (top left)
+        # --- Score + high score (top left, on a dark pill) ---
         score_text = f"{get_text('hud_score')}: {score}"
-        draw_text_with_alpha(surface, score_text, font, (255, 255, 255),
-                              10, 10, opacity)
-
-        # High score
         hs_text = f"{get_text('hud_high_score')}: {high_score}"
-        draw_text_with_alpha(surface, hs_text, small_font, (200, 200, 200),
-                              10, 32, opacity)
 
-        # Coins (top right)
+        # Keep the pill narrow enough not to collide with the story progress
+        # panel that sits in the top centre.
+        max_pill_text = 112
+        score_surf = font.render(score_text, True, (255, 255, 255))
+        for size in (14, 13, 12):
+            if score_surf.get_width() <= max_pill_text:
+                break
+            score_surf = font_manager.get_mono_font(size).render(
+                score_text, True, (255, 255, 255))
+
+        hs_surf = small_font.render(hs_text, True, (215, 220, 235))
+        for size in (11, 10):
+            if hs_surf.get_width() <= max_pill_text:
+                break
+            hs_surf = font_manager.get_mono_font(size).render(
+                hs_text, True, (215, 220, 235))
+
+        pill_w = max(score_surf.get_width(), hs_surf.get_width()) + 18
+        pill_h = 40
+        pill = create_surface_with_alpha(pill_w, pill_h)
+        pygame.draw.rect(pill, (14, 16, 26, min(150, opacity)),
+                         (0, 0, pill_w, pill_h), border_radius=9)
+        surface.blit(pill, (6, 6))
+
+        score_surf.set_alpha(opacity)
+        hs_surf.set_alpha(min(opacity, 200))
+        surface.blit(score_surf, (15, 8))
+        surface.blit(hs_surf, (15, 28))
+
+        # --- Coins (top right, on a dark pill) ---
         coins_text = f"{coins_session}"
-        coin_font = font_manager.get_font(18)
+        coin_font = font_manager.get_mono_font(16)
         coin_surf = coin_font.render(coins_text, True, (255, 215, 0))
         coin_surf.set_alpha(opacity)
-        coin_x = self.screen_width - coin_surf.get_width() - 30
-        surface.blit(coin_surf, (coin_x, 10))
 
-        # Small coin icon
-        sprite_renderer.draw_coin(surface, self.screen_width - 24, 8, 16)
+        pill_w = coin_surf.get_width() + 40
+        pill = create_surface_with_alpha(pill_w, 32)
+        pygame.draw.rect(pill, (14, 16, 26, min(150, opacity)),
+                         (0, 0, pill_w, 32), border_radius=9)
+        pill_x = self.screen_width - pill_w - 6
+        surface.blit(pill, (pill_x, 6))
+
+        icons.draw(surface, "coins", (pill_x + 8, 11), 18, (255, 215, 0),
+                   alpha=opacity)
+        surface.blit(coin_surf, (pill_x + 30, 8))
 
     # ==================================================
     # PAUSE
@@ -301,7 +347,7 @@ class UI:
 
         # Title
         title = get_text("pause_title")
-        title_font = font_manager.get_font(36)
+        title_font = font_manager.get_title_font(32)
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 150))
@@ -313,17 +359,17 @@ class UI:
         mx, my = pygame.mouse.get_pos()
 
         buttons = [
-            (get_text("pause_resume"), 260, (60, 140, 60)),
-            (get_text("pause_restart"), 320, (140, 120, 40)),
-            (get_text("pause_menu"), 380, (120, 50, 50)),
+            (get_text("pause_resume"), 260, (60, 140, 60), "play"),
+            (get_text("pause_restart"), 320, (140, 120, 40), "rotate-ccw"),
+            (get_text("pause_menu"), 380, (120, 50, 50), "house"),
         ]
 
         self._pause_buttons = []
-        for text, y, color in buttons:
+        for text, y, color, icon in buttons:
             rect = pygame.Rect(btn_x, y, btn_w, btn_h)
             hover = rect.collidepoint(mx, my)
-            draw_button(surface, text, font_manager.get_font(18),
-                        (btn_x, y, btn_w, btn_h), color, hover=hover)
+            draw_button(surface, text, font_manager.get_bold_font(17),
+                        (btn_x, y, btn_w, btn_h), color, hover=hover, icon=icon)
             self._pause_buttons.append(rect)
 
     def handle_pause(self, event):
@@ -352,9 +398,9 @@ class UI:
     # ==================================================
 
     def draw_game_over(self, surface):
-        """Draw game over screen."""
+        """Draw the game over / story results screen."""
         overlay = create_surface_with_alpha(self.screen_width, self.screen_height)
-        overlay.fill((0, 0, 0, 180))
+        overlay.fill((0, 0, 0, 185))
         surface.blit(overlay, (0, 0))
 
         data = self.game_over_data
@@ -362,70 +408,170 @@ class UI:
         high_score = data.get("high_score", 0)
         coins_earned = data.get("coins_earned", 0)
         is_new_record = data.get("is_new_record", False)
+        is_story = data.get("story", False)
 
-        y_pos = 100
-
-        # Title
-        title = get_text("gameover_title")
-        title_font = font_manager.get_font(36)
-        title_surf = title_font.render(title, True, (255, 80, 80))
-        surface.blit(title_surf,
-                     (self.screen_width // 2 - title_surf.get_width() // 2, y_pos))
-        y_pos += 60
-
-        # Score
-        score_font = font_manager.get_font(28)
-        score_text = f"{get_text('gameover_score')}: {score}"
-        score_surf = score_font.render(score_text, True, (255, 255, 255))
-        surface.blit(score_surf,
-                     (self.screen_width // 2 - score_surf.get_width() // 2, y_pos))
-        y_pos += 40
-
-        # New record
-        if is_new_record:
-            record_font = font_manager.get_font(22)
-            record_text = get_text("gameover_new_record")
-            # Pulsing color
-            pulse = int(200 + 55 * math.sin(self._anim_time * 5))
-            record_surf = record_font.render(record_text, True, (255, pulse, 50))
-            surface.blit(record_surf,
-                         (self.screen_width // 2 - record_surf.get_width() // 2, y_pos))
-            y_pos += 35
-        else:
-            best_font = font_manager.get_font(18)
-            best_text = f"{get_text('gameover_best')}: {high_score}"
-            best_surf = best_font.render(best_text, True, (200, 200, 200))
-            surface.blit(best_surf,
-                         (self.screen_width // 2 - best_surf.get_width() // 2, y_pos))
-            y_pos += 30
-
-        # Coins earned
-        coins_font = font_manager.get_font(20)
-        coins_text = f"{get_text('gameover_coins_earned')}: {coins_earned}"
-        coins_surf = coins_font.render(coins_text, True, (255, 215, 0))
-        surface.blit(coins_surf,
-                     (self.screen_width // 2 - coins_surf.get_width() // 2, y_pos))
-        y_pos += 50
-
-        # Buttons
-        btn_w = 180
-        btn_h = 45
-        btn_x = self.screen_width // 2 - btn_w // 2
         mx, my = pygame.mouse.get_pos()
 
+        if is_story:
+            y_pos = self._draw_story_result(surface, data, coins_earned, mx, my)
+        else:
+            y_pos = 100
+            title = get_text("gameover_title")
+            title_surf = font_manager.get_title_font(34).render(title, True, (255, 80, 80))
+            surface.blit(title_surf,
+                         (self.screen_width // 2 - title_surf.get_width() // 2, y_pos))
+            y_pos += 58
+
+            score_text = f"{get_text('gameover_score')}: {score}"
+            score_surf = font_manager.get_mono_font(26).render(score_text, True,
+                                                               (255, 255, 255))
+            surface.blit(score_surf,
+                         (self.screen_width // 2 - score_surf.get_width() // 2, y_pos))
+            y_pos += 40
+
+            if is_new_record:
+                pulse = int(200 + 55 * math.sin(self._anim_time * 5))
+                record_surf = font_manager.get_bold_font(20).render(
+                    get_text("gameover_new_record"), True, (255, pulse, 50))
+                surface.blit(record_surf,
+                             (self.screen_width // 2 - record_surf.get_width() // 2, y_pos))
+                y_pos += 34
+            else:
+                best_surf = font_manager.get_mono_font(16).render(
+                    f"{get_text('gameover_best')}: {high_score}", True, (200, 200, 200))
+                surface.blit(best_surf,
+                             (self.screen_width // 2 - best_surf.get_width() // 2, y_pos))
+                y_pos += 30
+
+            coins_surf = font_manager.get_mono_font(18).render(
+                f"{get_text('gameover_coins_earned')}: {coins_earned}", True,
+                (255, 215, 0))
+            surface.blit(coins_surf,
+                         (self.screen_width // 2 - coins_surf.get_width() // 2, y_pos))
+            y_pos += 48
+
+        # Buttons
+        btn_w = 190
+        btn_h = 46
+        btn_x = self.screen_width // 2 - btn_w // 2
         retry_rect = pygame.Rect(btn_x, y_pos, btn_w, btn_h)
         menu_rect = pygame.Rect(btn_x, y_pos + 60, btn_w, btn_h)
 
-        draw_button(surface, get_text("gameover_retry"), font_manager.get_font(18),
+        draw_button(surface, get_text("gameover_retry"), font_manager.get_bold_font(17),
                      (btn_x, y_pos, btn_w, btn_h), (60, 140, 60),
-                     hover=retry_rect.collidepoint(mx, my))
-
-        draw_button(surface, get_text("gameover_menu"), font_manager.get_font(18),
+                     hover=retry_rect.collidepoint(mx, my), icon="rotate-ccw")
+        draw_button(surface, get_text("gameover_menu"), font_manager.get_bold_font(17),
                      (btn_x, y_pos + 60, btn_w, btn_h), (80, 80, 100),
-                     hover=menu_rect.collidepoint(mx, my))
+                     hover=menu_rect.collidepoint(mx, my), icon="house")
 
         self._gameover_retry_rect = retry_rect
         self._gameover_menu_rect = menu_rect
+
+    def _draw_story_result(self, surface, data, coins_earned, mx, my):
+        """Story result block; returns the Y where the buttons start."""
+        from story_mode import get_chapter
+
+        completed = data.get("completed", False)
+        level_num = data.get("story_level", 1)
+        chapter = get_chapter(level_num)
+        progress = data.get("story_progress", 0.0)
+        stars = data.get("story_stars", 0)
+        unlocked = data.get("story_unlocked")
+        elapsed = data.get("story_time", 0.0)
+
+        # Results panel keeps the text readable over the game world
+        panel = pygame.Rect(18, 34, self.screen_width - 36, 420)
+        panel_surf = create_surface_with_alpha(panel.w, panel.h)
+        pygame.draw.rect(panel_surf, (26, 28, 42, 230),
+                         (0, 0, panel.w, panel.h), border_radius=14)
+        pygame.draw.rect(panel_surf, (90, 100, 150, 255),
+                         (0, 0, panel.w, panel.h), width=2, border_radius=14)
+        surface.blit(panel_surf, (panel.x, panel.y))
+
+        y_pos = 56
+
+        title_key = "story_complete" if completed else "story_failed"
+        color = (120, 225, 140) if completed else (255, 110, 110)
+        title_surf = font_manager.get_title_font(28).render(
+            get_text(title_key), True, color)
+        surface.blit(title_surf,
+                     (self.screen_width // 2 - title_surf.get_width() // 2, y_pos))
+        y_pos += 44
+
+        chapter_surf = font_manager.get_bold_font(15).render(
+            get_text(chapter["title_key"]), True, (235, 238, 248))
+        surface.blit(chapter_surf,
+                     (self.screen_width // 2 - chapter_surf.get_width() // 2, y_pos))
+        y_pos += 34
+
+        # Stars
+        if completed:
+            total_stars_w = 3 * 40
+            for i in range(3):
+                sprite_renderer.draw_star_rating(
+                    surface,
+                    self.screen_width // 2 - total_stars_w // 2 + 12 + i * 40,
+                    y_pos, 26, i < stars)
+            y_pos += 42
+            time_text = f"{get_text('story_time')}: {format_time(elapsed)}"
+            time_surf = font_manager.get_mono_font(14).render(time_text, True,
+                                                              (215, 220, 235))
+            surface.blit(time_surf,
+                         (self.screen_width // 2 - time_surf.get_width() // 2, y_pos))
+            y_pos += 30
+        else:
+            bar_w = self.screen_width - 120
+            bar_x = 60
+            pygame.draw.rect(surface, (55, 58, 76), (bar_x, y_pos, bar_w, 14),
+                             border_radius=7)
+            fill = int(bar_w * progress)
+            if fill > 0:
+                bar_color = (255, 205, 70) if progress >= 0.5 else (90, 200, 120)
+                pygame.draw.rect(surface, bar_color, (bar_x, y_pos, fill, 14),
+                                 border_radius=7)
+            marker_x = bar_x + bar_w // 2
+            pygame.draw.line(surface, (245, 245, 255), (marker_x, y_pos - 2),
+                             (marker_x, y_pos + 16), 2)
+
+            pct_surf = font_manager.get_mono_font(14).render(
+                f"{get_text('story_progress')}: {int(progress * 100)}%", True,
+                (230, 232, 242))
+            surface.blit(pct_surf,
+                         (self.screen_width // 2 - pct_surf.get_width() // 2,
+                          y_pos + 20))
+            y_pos += 42
+
+            if not unlocked:
+                hint_surf = font_manager.get_font(11).render(
+                    get_text("story_attempt_unlock"), True, (180, 185, 205))
+                surface.blit(hint_surf,
+                             (self.screen_width // 2 - hint_surf.get_width() // 2,
+                              y_pos))
+                y_pos += 18
+
+        # Unlocked chapter banner
+        if unlocked:
+            banner = pygame.Rect(30, y_pos, self.screen_width - 60, 40)
+            draw_rounded_rect(surface, (48, 92, 60), banner, 10)
+            pygame.draw.rect(surface, (255, 200, 80), banner, width=1, border_radius=10)
+            icons.draw(surface, "unlock", (banner.x + 12, banner.centery), 18,
+                       (255, 210, 90), center=False)
+            text = (f"{get_text('story_new_chapter')} · "
+                    f"{get_text('story_level')} {unlocked}")
+            text_surf = font_manager.get_bold_font(13).render(text, True, (235, 245, 235))
+            surface.blit(text_surf,
+                         (banner.x + 38, banner.centery - text_surf.get_height() // 2))
+            y_pos += 52
+
+        # Coins earned
+        icons.draw(surface, "coins", (self.screen_width // 2 - 46, y_pos + 2), 15,
+                   (255, 215, 0))
+        coins_surf = font_manager.get_mono_font(15).render(
+            f"+{coins_earned}", True, (255, 215, 0))
+        surface.blit(coins_surf, (self.screen_width // 2 - 24, y_pos + 1))
+        y_pos += 34
+
+        return y_pos
 
     def handle_game_over(self, event):
         """Handle game over screen. Returns 'retry', 'menu', or None."""
@@ -456,7 +602,7 @@ class UI:
 
         # Title
         title = get_text("settings_title")
-        title_font = font_manager.get_font(28)
+        title_font = font_manager.get_title_font(24)
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
@@ -490,7 +636,8 @@ class UI:
         lang_text = "English" if lang == "en" else "Русский"
         self._draw_setting_row(surface, content_x, y, content_w, item_h,
                                 get_text("settings_language"), lang_text,
-                                "language", label_font, value_font, mx, my)
+                                "language", label_font, value_font, mx, my,
+                                icon="languages")
         y += item_h + pad
 
         # --- Difficulty ---
@@ -498,7 +645,8 @@ class UI:
         diff_text = get_text(f"diff_{diff}")
         self._draw_setting_row(surface, content_x, y, content_w, item_h,
                                 get_text("settings_difficulty"), diff_text,
-                                "difficulty", label_font, value_font, mx, my)
+                                "difficulty", label_font, value_font, mx, my,
+                                icon="gauge")
         y += item_h + pad
 
         # --- HUD Opacity ---
@@ -506,38 +654,48 @@ class UI:
         self._draw_setting_slider(surface, content_x, y, content_w, item_h,
                                    get_text("settings_hud_opacity"),
                                    opacity, 0, 255, "hud_opacity",
-                                   label_font, mx, my)
+                                   label_font, mx, my, icon="eye")
+        y += item_h + pad
+
+        # --- Window resolution ---
+        win_w, win_h = save_manager.get_resolution()
+        self._draw_setting_row(surface, content_x, y, content_w, item_h,
+                                get_text("settings_resolution"),
+                                f"{win_w} x {win_h}", "resolution",
+                                label_font, value_font, mx, my, icon="monitor")
         y += item_h + pad
 
         # --- Fullscreen ---
         fs = save_manager.is_fullscreen()
         self._draw_setting_toggle(surface, content_x, y, content_w, item_h,
                                    get_text("settings_fullscreen"),
-                                   fs, "fullscreen", label_font, mx, my)
+                                   fs, "fullscreen", label_font, mx, my,
+                                   icon="expand")
         y += item_h + pad
 
         # --- Show FPS ---
         fps = save_manager.settings.get("show_fps", False)
         self._draw_setting_toggle(surface, content_x, y, content_w, item_h,
                                    get_text("settings_show_fps"),
-                                   fps, "show_fps", label_font, mx, my)
+                                   fps, "show_fps", label_font, mx, my,
+                                   icon="activity")
         y += item_h + pad
 
         # --- Controls button ---
         controls_rect = pygame.Rect(content_x, y, content_w, item_h)
         controls_hover = controls_rect.collidepoint(mx, my)
-        draw_button(surface, get_text("settings_controls"), font_manager.get_font(16),
+        draw_button(surface, get_text("settings_controls"), font_manager.get_bold_font(15),
                      (content_x, y, content_w, item_h), (70, 80, 120),
-                     hover=controls_hover)
+                     hover=controls_hover, icon="gamepad-2")
         self._settings_rects["controls_btn"] = controls_rect
         y += item_h + pad
 
         # --- Reset ---
         reset_rect = pygame.Rect(content_x, y, content_w, item_h)
         reset_hover = reset_rect.collidepoint(mx, my)
-        draw_button(surface, get_text("settings_reset"), font_manager.get_font(16),
+        draw_button(surface, get_text("settings_reset"), font_manager.get_bold_font(15),
                      (content_x, y, content_w, item_h), (140, 50, 50),
-                     hover=reset_hover)
+                     hover=reset_hover, icon="rotate-ccw")
         self._settings_rects["reset_btn"] = reset_rect
         y += item_h + pad
 
@@ -546,15 +704,20 @@ class UI:
         surface.set_clip(None)
 
     def _draw_setting_row(self, surface, x, y, w, h, label, value,
-                           key, label_font, value_font, mx, my):
+                           key, label_font, value_font, mx, my, icon=None):
         """Draw a settings row with clickable value."""
         rect = pygame.Rect(x, y, w, h)
         hover = rect.collidepoint(mx, my)
         bg = (55, 55, 75) if hover else (45, 45, 65)
         draw_rounded_rect(surface, bg, rect, 8)
 
+        label_x = x + 10
+        if icon:
+            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            label_x = x + 36
+
         label_surf = label_font.render(label, True, (200, 200, 220))
-        surface.blit(label_surf, (x + 10, y + h // 2 - label_surf.get_height() // 2))
+        surface.blit(label_surf, (label_x, y + h // 2 - label_surf.get_height() // 2))
 
         value_surf = value_font.render(value, True, (150, 200, 255))
         surface.blit(value_surf, (x + w - value_surf.get_width() - 10,
@@ -563,14 +726,20 @@ class UI:
         self._settings_rects[key] = rect
 
     def _draw_setting_slider(self, surface, x, y, w, h, label,
-                              value, min_val, max_val, key, label_font, mx, my):
+                              value, min_val, max_val, key, label_font, mx, my,
+                              icon=None):
         """Draw a settings slider."""
         rect = pygame.Rect(x, y, w, h)
         bg = (45, 45, 65)
         draw_rounded_rect(surface, bg, rect, 8)
 
+        label_x = x + 10
+        if icon:
+            icons.draw(surface, icon, (x + 10, y + 5), 14, (190, 195, 220))
+            label_x = x + 28
+
         label_surf = label_font.render(f"{label}: {int(value)}", True, (200, 200, 220))
-        surface.blit(label_surf, (x + 10, y + 5))
+        surface.blit(label_surf, (label_x, y + 5))
 
         slider_x = x + 10
         slider_y = y + 28
@@ -580,15 +749,20 @@ class UI:
         self._settings_rects[key] = pygame.Rect(slider_x, slider_y, slider_w, 16)
 
     def _draw_setting_toggle(self, surface, x, y, w, h, label,
-                              value, key, label_font, mx, my):
+                              value, key, label_font, mx, my, icon=None):
         """Draw a settings toggle."""
         rect = pygame.Rect(x, y, w, h)
         hover = rect.collidepoint(mx, my)
         bg = (55, 55, 75) if hover else (45, 45, 65)
         draw_rounded_rect(surface, bg, rect, 8)
 
+        label_x = x + 10
+        if icon:
+            icons.draw(surface, icon, (x + 10, y + h // 2 - 9), 18, (190, 195, 220))
+            label_x = x + 36
+
         label_surf = label_font.render(label, True, (200, 200, 220))
-        surface.blit(label_surf, (x + 10, y + h // 2 - label_surf.get_height() // 2))
+        surface.blit(label_surf, (label_x, y + h // 2 - label_surf.get_height() // 2))
 
         toggle_x = x + w - 55
         toggle_y = y + h // 2 - 12
@@ -627,6 +801,11 @@ class UI:
                 new_diff = cycle[(idx + 1) % len(cycle)]
                 save_manager.settings["difficulty"] = new_diff
                 save_manager.save()
+
+            # Window resolution
+            if "resolution" in rects and rects["resolution"].collidepoint(mx, my):
+                save_manager.cycle_resolution()
+                return "apply_resolution"
 
             # Fullscreen
             if "fullscreen" in rects and rects["fullscreen"].collidepoint(mx, my):
@@ -839,7 +1018,7 @@ class UI:
         pct = achievement_manager.get_progress_percent()
 
         title = f"{get_text('achievements_title')} ({unlocked}/{total} - {pct}%)"
-        title_font = font_manager.get_font(20)
+        title_font = font_manager.get_title_font(17)
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf,
                      (self.screen_width // 2 - title_surf.get_width() // 2, 15))
@@ -879,9 +1058,12 @@ class UI:
                 continue
 
             # Category header
-            cat_font = font_manager.get_font(13)
+            from achievements import CATEGORY_ICONS
+            cat_icon = CATEGORY_ICONS.get(cat_id, "trophy")
+            icons.draw(surface, cat_icon, (15, y - 1), 15, (150, 150, 180))
+            cat_font = font_manager.get_bold_font(12)
             cat_surf = cat_font.render(cat_data["name"], True, (150, 150, 180))
-            surface.blit(cat_surf, (15, y))
+            surface.blit(cat_surf, (36, y))
             y += 20
 
             for ach_def in achievements:
@@ -897,8 +1079,15 @@ class UI:
                 draw_rounded_rect(surface, bg_color,
                                    (10, y, self.screen_width - 20, item_h), 6)
 
-                # Icon
-                sprite_renderer.draw_achievement_icon(surface, 18, y + 8, 35, is_unlocked)
+                # Icon badge (unique Lucide icon per achievement)
+                from achievements import get_achievement_icon
+                ach_icon = get_achievement_icon(ach_def)
+                icon_box = pygame.Rect(16, y + 9, 34, 34)
+                badge_bg = (255, 200, 50) if is_unlocked else (58, 58, 74)
+                draw_rounded_rect(surface, badge_bg, icon_box, 8)
+                icons.draw(surface, ach_icon, icon_box.center, 21,
+                           (45, 40, 20) if is_unlocked else (125, 125, 140),
+                           center=True)
 
                 # Name
                 name = get_text(ach_id)
@@ -906,16 +1095,22 @@ class UI:
                 name_surf = name_font.render(name, True, name_color)
                 surface.blit(name_surf, (60, y + 8))
 
-                # Description
+                # Description (clipped to the card, the badge may sit on the right)
                 desc = get_text(f"{ach_id}_desc")
                 desc_color = (180, 180, 180) if is_unlocked else (100, 100, 110)
+                max_w = self.screen_width - 60 - (46 if is_unlocked else 14)
                 desc_surf = desc_font.render(desc, True, desc_color)
+                if desc_surf.get_width() > max_w:
+                    while desc and desc_font.render(desc + "...", True,
+                                                    desc_color).get_width() > max_w:
+                        desc = desc[:-1]
+                    desc_surf = desc_font.render(desc + "...", True, desc_color)
                 surface.blit(desc_surf, (60, y + 30))
 
                 # Status
                 if is_unlocked:
-                    check_surf = name_font.render("✓", True, (100, 255, 100))
-                    surface.blit(check_surf, (self.screen_width - 35, y + 15))
+                    icons.draw(surface, "circle-check",
+                               (self.screen_width - 40, y + 22), 18, (110, 235, 130))
 
                 y += item_h + pad
 
@@ -1024,20 +1219,21 @@ class UI:
     # ==================================================
 
     def draw_story_select(self, surface):
-        """Draw story level selection screen."""
-        surface.fill((30, 30, 50))
+        """Draw the story chapter selection screen."""
+        from story_mode import STORY_CHAPTERS, get_chapter
+
+        surface.fill((26, 28, 42))
 
         title = get_text("story_title")
-        title_font = font_manager.get_font(24)
-        title_surf = title_font.render(title, True, (255, 255, 255))
+        title_surf = font_manager.get_title_font(22).render(title, True, (255, 255, 255))
         surface.blit(title_surf,
-                     (self.screen_width // 2 - title_surf.get_width() // 2, 15))
+                     (self.screen_width // 2 - title_surf.get_width() // 2, 12))
 
         mx, my = pygame.mouse.get_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
-        draw_button(surface, get_text("menu_back"), font_manager.get_font(14),
+        draw_button(surface, get_text("menu_back"), font_manager.get_font(13),
                      (10, 10, 80, 35), (80, 80, 100),
-                     hover=back_rect.collidepoint(mx, my))
+                     hover=back_rect.collidepoint(mx, my), icon="back", icon_size=14)
 
         progress = save_manager.story_progress
         unlocked_level = progress.get("unlocked_level", 1)
@@ -1045,51 +1241,82 @@ class UI:
 
         self._story_buttons = []
 
-        for i in range(1, 6):
-            y = 70 + (i - 1) * 85
-            is_unlocked = i <= unlocked_level
-            level_stars = stars.get(str(i), 0)
+        card_h = 104
+        gap = 12
+        start_y = 52
 
-            rect = pygame.Rect(20, y, self.screen_width - 40, 75)
+        for i, chapter in enumerate(STORY_CHAPTERS):
+            num = chapter["num"]
+            y = start_y + (num - 1) * (card_h + gap)
+            is_unlocked = num <= min(unlocked_level, 5)
+            level_stars = stars.get(str(num), 0)
+            rect = pygame.Rect(14, y, self.screen_width - 28, card_h)
+            hover = is_unlocked and rect.collidepoint(mx, my)
 
-            if is_unlocked:
-                bg_color = (50, 60, 80) if rect.collidepoint(mx, my) else (40, 50, 70)
-            else:
-                bg_color = (35, 35, 45)
-
-            draw_rounded_rect(surface, bg_color, rect, 10)
-            border_color = (100, 120, 180) if is_unlocked else (60, 60, 70)
-            pygame.draw.rect(surface, border_color, rect, width=1, border_radius=10)
-
-            # Level number
-            num_font = font_manager.get_font(28)
-            num_color = (255, 255, 255) if is_unlocked else (80, 80, 80)
-            num_surf = num_font.render(str(i), True, num_color)
-            surface.blit(num_surf, (35, y + 20))
-
-            # Level name
-            name_font = font_manager.get_font(16)
-            name = f"{get_text('story_level')} {i}"
-            name_color = (200, 200, 220) if is_unlocked else (80, 80, 90)
-            name_surf = name_font.render(name, True, name_color)
-            surface.blit(name_surf, (70, y + 15))
-
-            # Stars
-            if is_unlocked:
-                for s in range(3):
-                    star_x = 70 + s * 25
-                    star_y = y + 40
-                    filled = s < level_stars
-                    sprite_renderer.draw_star_rating(surface, star_x, star_y, 20, filled)
-
-            # Lock icon
+            theme_colors = {
+                "day": (44, 96, 62),
+                "sunset": (120, 74, 44),
+                "night": (46, 50, 92),
+                "space": (58, 40, 96),
+                "lava": (118, 46, 40),
+            }
+            base = theme_colors.get(chapter["theme"], (52, 58, 78))
             if not is_unlocked:
-                lock_font = font_manager.get_font(14)
-                lock_surf = lock_font.render(get_text("story_locked"), True, (80, 80, 90))
-                surface.blit(lock_surf, (70, y + 40))
+                base = (38, 39, 50)
+            bg = lighten_color(base, 1.15) if hover else base
+
+            draw_rounded_rect(surface, bg, rect, 10)
+            pygame.draw.rect(surface, (110, 125, 190) if is_unlocked else (62, 62, 74),
+                             rect, width=1, border_radius=10)
+
+            # Chapter badge
+            badge = pygame.Rect(rect.x + 10, rect.y + card_h // 2 - 22, 44, 44)
+            badge_bg = (255, 205, 70) if level_stars > 0 else (
+                (235, 235, 245) if is_unlocked else (70, 70, 84))
+            draw_rounded_rect(surface, badge_bg, badge, 10)
+            num_color = (35, 35, 45) if is_unlocked else (120, 120, 132)
+            num_surf = font_manager.get_title_font(24).render(str(num), True, num_color)
+            surface.blit(num_surf, (badge.centerx - num_surf.get_width() // 2,
+                                    badge.centery - num_surf.get_height() // 2))
+
+            # Title + description
+            name_color = (255, 255, 255) if is_unlocked else (130, 130, 142)
+            name_surf = font_manager.get_bold_font(14).render(
+                get_text(chapter["title_key"]), True, name_color)
+            surface.blit(name_surf, (badge.right + 10, rect.y + 14))
+
+            desc_color = (205, 212, 230) if is_unlocked else (100, 100, 112)
+            desc_surf = font_manager.get_font(11).render(
+                get_text(chapter["desc_key"]), True, desc_color)
+            surface.blit(desc_surf, (badge.right + 10, rect.y + 35))
+
+            # Bottom row: duration + stars, or the lock hint
+            row_y = rect.y + card_h - 24
+            if is_unlocked:
+                minutes = max(1, round(chapter["seconds"] / 60))
+                icons.draw(surface, "clock", (badge.right + 10, row_y), 11, desc_color)
+                dur_surf = font_manager.get_mono_font(10).render(
+                    f"~{minutes} {get_text('story_min')}", True, desc_color)
+                surface.blit(dur_surf, (badge.right + 25, row_y + 1))
+
+                for star_index in range(3):
+                    sprite_renderer.draw_star_rating(
+                        surface, badge.right + 100 + star_index * 20, row_y - 3,
+                        16, star_index < level_stars)
+            else:
+                icons.draw(surface, "lock", (badge.right + 10, row_y), 12, (150, 150, 165))
+                lock_surf = font_manager.get_font(10).render(
+                    get_text("story_locked_hint"), True, (150, 150, 165))
+                surface.blit(lock_surf, (badge.right + 27, row_y + 1))
 
             if is_unlocked:
-                self._story_buttons.append((rect, i))
+                play_rect = pygame.Rect(rect.right - 62, rect.y + card_h // 2 - 17,
+                                        50, 34)
+                draw_button(surface, "", font_manager.get_font(10),
+                            (play_rect.x, play_rect.y, play_rect.w, play_rect.h),
+                            (52, 150, 76), hover=play_rect.collidepoint(mx, my),
+                            border_radius=8, icon="play", icon_size=16)
+                self._story_buttons.append((rect, num))
             else:
                 self._story_buttons.append((rect, None))
 
@@ -1226,7 +1453,7 @@ class UI:
         surface.fill((25, 25, 40))
 
         title = get_text("quests_title")
-        title_font = font_manager.get_font(26)
+        title_font = font_manager.get_title_font(24)
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf, (self.screen_width // 2 - title_surf.get_width() // 2, 20))
 
@@ -1249,7 +1476,7 @@ class UI:
             pygame.draw.rect(surface, (80, 100, 150), rect, width=1, border_radius=10)
 
             q_title = q["title_ru"] if lang == "ru" else q["title_en"]
-            q_font = font_manager.get_font(16)
+            q_font = font_manager.get_bold_font(15)
             q_surf = q_font.render(q_title, True, (255, 255, 255))
             surface.blit(q_surf, (35, y + 15))
 
@@ -1261,13 +1488,15 @@ class UI:
                 pygame.draw.rect(surface, (80, 200, 120), (bar_rect.x, bar_rect.y, fill_w, bar_rect.h), border_radius=8)
 
             p_text = f"{q['current']}/{q['target']}"
-            p_font = font_manager.get_font(12)
-            p_surf = p_font.render(p_text, True, (220, 220, 220))
-            surface.blit(p_surf, (bar_rect.x + 10, bar_rect.y + 1))
+            p_font = font_manager.get_mono_font(11)
+            p_surf = p_font.render(p_text, True, (225, 228, 235))
+            surface.blit(p_surf, (bar_rect.x + 10, bar_rect.y + 2))
 
-            reward_text = f"+{q['reward']} coins"
-            r_surf = p_font.render(reward_text, True, (255, 215, 0))
-            surface.blit(r_surf, (35, y + 68))
+            icons.draw(surface, "coins", (28, y + 65), 15, (255, 215, 0))
+            reward_text = f"+{q['reward']}"
+            r_surf = font_manager.get_mono_font(12).render(reward_text, True,
+                                                           (255, 215, 0))
+            surface.blit(r_surf, (48, y + 66))
 
             btn_w = 90
             btn_h = 36
@@ -1276,16 +1505,19 @@ class UI:
             btn_rect = pygame.Rect(btn_x, btn_y, btn_w, btn_h)
 
             if q["claimed"]:
-                draw_button(surface, get_text("claimed"), font_manager.get_font(12),
-                            (btn_x, btn_y, btn_w, btn_h), (50, 80, 50), disabled=True)
+                draw_button(surface, get_text("claimed"), font_manager.get_bold_font(12),
+                            (btn_x, btn_y, btn_w, btn_h), (50, 80, 50), disabled=True,
+                            icon="circle-check", icon_size=13)
             elif q["completed"]:
                 hover = btn_rect.collidepoint(mx, my)
-                draw_button(surface, get_text("claim_reward"), font_manager.get_font(12),
-                            (btn_x, btn_y, btn_w, btn_h), (60, 140, 60), hover=hover)
+                draw_button(surface, get_text("claim_reward"), font_manager.get_bold_font(12),
+                            (btn_x, btn_y, btn_w, btn_h), (60, 140, 60), hover=hover,
+                            icon="gift", icon_size=13)
                 self._quest_claim_buttons.append((btn_rect, i))
             else:
-                draw_button(surface, f"{int(progress*100)}%", font_manager.get_font(12),
-                            (btn_x, btn_y, btn_w, btn_h), (60, 60, 80), disabled=True)
+                draw_button(surface, f"{int(progress*100)}%", font_manager.get_mono_font(12),
+                            (btn_x, btn_y, btn_w, btn_h), (60, 60, 80), disabled=True,
+                            icon="target", icon_size=13)
 
     def handle_daily_quests(self, event):
         """Handle daily quests screen interactions."""
@@ -1312,7 +1544,7 @@ class UI:
         surface.fill((20, 25, 38))
 
         title = get_text("mode_select_title")
-        title_font = font_manager.get_font(24)
+        title_font = font_manager.get_title_font(22)
         title_surf = title_font.render(title, True, (255, 255, 255))
         surface.blit(title_surf, (self.screen_width // 2 - title_surf.get_width() // 2, 18))
 
@@ -1322,15 +1554,15 @@ class UI:
                      (10, 10, 80, 35), (80, 80, 100), hover=back_rect.collidepoint(mx, my))
 
         modes = [
-            ("classic", "🌟", (50, 120, 70)),
-            ("lava", "🌋", (160, 60, 40)),
-            ("dark", "🌑", (60, 60, 100)),
-            ("gravity", "🌀", (100, 50, 150)),
-            ("time_attack", "⏱️", (160, 120, 30)),
-            ("hardcore", "💀", (130, 40, 40)),
-            ("mirror", "🪞", (40, 110, 140)),
-            ("boss", "👾", (140, 40, 110)),
-            ("ice", "🧊", (30, 130, 170)),
+            ("classic", "star", (50, 120, 70)),
+            ("lava", "flame", (160, 60, 40)),
+            ("dark", "moon", (60, 60, 100)),
+            ("gravity", "orbit", (100, 50, 150)),
+            ("time_attack", "timer", (160, 120, 30)),
+            ("hardcore", "skull", (130, 40, 40)),
+            ("mirror", "flip-horizontal", (40, 110, 140)),
+            ("boss", "ghost", (140, 40, 110)),
+            ("ice", "snowflake", (30, 130, 170)),
         ]
 
         self._mode_play_buttons = []
@@ -1353,20 +1585,22 @@ class UI:
             draw_rounded_rect(surface, bg_color, rect, radius=8)
             pygame.draw.rect(surface, (255, 255, 255), rect, width=1, border_radius=8)
 
-            title_text = f"{icon} {get_text(f'mode_{mode_id}_title')}"
-            m_title_font = font_manager.get_font(15)
+            icons.draw(surface, icon, (20, card_y + 26), 22, (255, 255, 255))
+
+            title_text = get_text(f"mode_{mode_id}_title")
+            m_title_font = font_manager.get_bold_font(15)
             t_surf = m_title_font.render(title_text, True, (255, 255, 255))
-            surface.blit(t_surf, (22, card_y + 8))
+            surface.blit(t_surf, (52, card_y + 8))
 
             desc_text = get_text(f"mode_{mode_id}_desc")
             d_font = font_manager.get_font(11)
             d_surf = d_font.render(desc_text, True, (210, 220, 240))
-            surface.blit(d_surf, (22, card_y + 28))
+            surface.blit(d_surf, (52, card_y + 28))
 
             hs = save_manager.get_mode_high_score(mode_id)
             hs_text = f"Record: {hs}"
-            hs_surf = d_font.render(hs_text, True, (255, 215, 0))
-            surface.blit(hs_surf, (22, card_y + 48))
+            hs_surf = font_manager.get_mono_font(11).render(hs_text, True, (255, 215, 0))
+            surface.blit(hs_surf, (52, card_y + 48))
 
             btn_w = 75
             btn_h = 32
@@ -1375,8 +1609,9 @@ class UI:
             btn_rect = pygame.Rect(btn_x, btn_y, btn_w, btn_h)
 
             p_hover = btn_rect.collidepoint(mx, my)
-            draw_button(surface, get_text("menu_play"), font_manager.get_font(13),
-                         (btn_x, btn_y, btn_w, btn_h), (40, 160, 60), hover=p_hover, border_radius=6)
+            draw_button(surface, get_text("menu_play"), font_manager.get_bold_font(13),
+                         (btn_x, btn_y, btn_w, btn_h), (40, 160, 60), hover=p_hover,
+                         border_radius=6, icon="play", icon_size=13)
             self._mode_play_buttons.append((rect, btn_rect, mode_id))
 
         surface.set_clip(None)

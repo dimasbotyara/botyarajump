@@ -127,6 +127,10 @@ TEXTS = {
         "en": "Controls",
         "ru": "Управление"
     },
+    "settings_resolution": {
+        "en": "Window size",
+        "ru": "Размер окна"
+    },
     "settings_fullscreen": {
         "en": "Fullscreen",
         "ru": "Полный экран"
@@ -852,8 +856,8 @@ TEXTS = {
         "ru": "Сюжетный режим"
     },
     "story_level": {
-        "en": "Level",
-        "ru": "Уровень"
+        "en": "Chapter",
+        "ru": "Глава"
     },
     "story_locked": {
         "en": "Locked",
@@ -867,6 +871,26 @@ TEXTS = {
         "en": "Level Complete!",
         "ru": "Уровень пройден!"
     },
+    "story_ch1_title": {"en": "Chapter 1 · First Steps", "ru": "Глава 1 · Первые шаги"},
+    "story_ch1_desc": {"en": "A calm warm-up climb", "ru": "Спокойный разогрев"},
+    "story_ch2_title": {"en": "Chapter 2 · New Foes", "ru": "Глава 2 · Новые враги"},
+    "story_ch2_desc": {"en": "Moving platforms and the first enemies", "ru": "Движущиеся платформы и первые враги"},
+    "story_ch3_title": {"en": "Chapter 3 · Vanishing Path", "ru": "Глава 3 · Исчезающий путь"},
+    "story_ch3_desc": {"en": "Platforms break and fade behind you", "ru": "Платформы ломаются и исчезают"},
+    "story_ch4_title": {"en": "Chapter 4 · Dark Skies", "ru": "Глава 4 · Тёмные небеса"},
+    "story_ch4_desc": {"en": "Ice, sand and a lot of enemies", "ru": "Лёд, песок и много врагов"},
+    "story_ch5_title": {"en": "Chapter 5 · The Final Ascent", "ru": "Глава 5 · Финальный подъём"},
+    "story_ch5_desc": {"en": "Every platform type, every trick", "ru": "Все типы платформ и все ловушки"},
+    "story_progress": {"en": "Progress", "ru": "Прогресс"},
+    "story_new_chapter": {"en": "New chapter unlocked", "ru": "Новая глава открыта"},
+    "story_locked_hint": {"en": "Finish 50% of the previous chapter", "ru": "Пройди 50% предыдущей главы"},
+    "story_failed": {"en": "So close!", "ru": "Не добрался!"},
+    "story_reached": {"en": "You reached", "ru": "Ты дошёл до"},
+    "story_time": {"en": "Time", "ru": "Время"},
+    "story_target": {"en": "Target", "ru": "Цель"},
+    "story_min": {"en": "min", "ru": "мин"},
+    "story_done": {"en": "Completed", "ru": "Пройдено"},
+    "story_attempt_unlock": {"en": "Reach 50% to unlock the next chapter", "ru": "Дойди до 50%, чтобы открыть следующую главу"},
 
     # === LEVEL EDITOR ===
     "editor_title": {
@@ -905,6 +929,32 @@ TEXTS = {
         "en": "Level saved!",
         "ru": "Уровень сохранён!"
     },
+    "editor_undo": {"en": "Undone", "ru": "Действие отменено"},
+    "editor_nothing_to_undo": {"en": "Nothing to undo", "ru": "Нечего отменять"},
+    "editor_selected": {"en": "Selected", "ru": "Выбрано"},
+    "editor_brush": {"en": "Brush", "ru": "Кисть"},
+    "editor_delete": {"en": "Delete", "ru": "Удалить"},
+    "editor_pick_hint": {"en": "RMB removes objects", "ru": "ПКМ убирает объект"},
+    "editor_status_hint": {"en": "LMB place · RMB erase · F1 help",
+                           "ru": "ЛКМ ставить · ПКМ убрать · F1 помощь"},
+    "editor_key_lmb": {"en": "LMB", "ru": "ЛКМ"},
+    "editor_key_rmb": {"en": "RMB", "ru": "ПКМ"},
+    "editor_key_mmb": {"en": "MMB", "ru": "СКМ"},
+    "editor_key_wheel": {"en": "Wheel", "ru": "Колесо"},
+    "editor_help_title": {"en": "Editor controls", "ru": "Управление редактором"},
+    "editor_help_place": {"en": "place object / drag to paint", "ru": "поставить объект / рисовать"},
+    "editor_help_erase": {"en": "remove object", "ru": "убрать объект"},
+    "editor_help_pan": {"en": "pan the level", "ru": "прокрутка уровня"},
+    "editor_help_zoom": {"en": "scroll the level", "ru": "прокрутка уровня"},
+    "editor_help_width": {"en": "platform width", "ru": "ширина платформы"},
+    "editor_help_undo": {"en": "undo", "ru": "отменить действие"},
+    "editor_help_save": {"en": "save level", "ru": "сохранить уровень"},
+    "editor_help_delete": {"en": "delete selection", "ru": "удалить выбранное"},
+    "editor_help_scroll": {"en": "move up / down", "ru": "вверх / вниз"},
+    "editor_help_close": {"en": "open / close this help", "ru": "открыть / закрыть помощь"},
+    "editor_help_tip": {"en": "Start platform at the bottom, finish flag at the top",
+                        "ru": "Старт — внизу, финишный флаг — наверху"},
+    "editor_help_ok": {"en": "Got it", "ru": "Понятно"},
     "editor_exported": {
         "en": "Copied to clipboard!",
         "ru": "Скопировано в буфер!"
