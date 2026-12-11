@@ -8,6 +8,7 @@ import math
 import random
 
 from settings import save_manager
+from audio import sound_manager
 from utils import create_surface_with_alpha
 
 
@@ -77,6 +78,7 @@ class Powerup:
 
         self.collected = True
         self.collect_timer = 0
+        sound_manager.play("powerup")
 
         if self.powerup_type == self.SPRING:
             player.apply_spring()

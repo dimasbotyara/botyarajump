@@ -254,9 +254,69 @@ def point_in_rect(point, rect):
     return x <= px <= x + w and y <= py <= y + h
 
 
+# The game renders to a fixed virtual surface which is scaled into a window
+# that may be larger or smaller. Widgets live in virtual coordinates, so the
+# raw OS mouse position has to be mapped back before hit-testing.
+_mouse_transform = None
+
+
+def set_mouse_transform(scale, offset_x, offset_y):
+    """Remember how the virtual surface is scaled inside the window."""
+    global _mouse_transform
+    if scale and abs(scale - 1.0) > 1e-6 or offset_x or offset_y:
+        _mouse_transform = (scale, offset_x, offset_y)
+    else:
+        _mouse_transform = None
+
+
+def clear_mouse_transform():
+    global _mouse_transform
+    _mouse_transform = None
+
+
+def get_mouse_pos():
+    """Mouse position in virtual (design) coordinates."""
+    x, y = pygame.mouse.get_pos()
+    if _mouse_transform:
+        scale, offset_x, offset_y = _mouse_transform
+        if scale:
+            return (int((x - offset_x) / scale), int((y - offset_y) / scale))
+    return (x, y)
+
+
 def get_key_name_from_event(event):
     """Get a string key name from a pygame key event."""
     return pygame.key.name(event.key)
+
+
+_KEY_CONSTANT_CACHE = {}
+
+
+def key_constant_from_code(key_code):
+    """Return the canonical pygame constant name for a key code.
+
+    ``pygame.key.name()`` gives a human string ("left shift"), which does not
+    map back to a constant ("K_LSHIFT"), so we look for the constant whose
+    value matches the key code instead.
+    """
+    if not key_code:
+        return None
+    if key_code in _KEY_CONSTANT_CACHE:
+        return _KEY_CONSTANT_CACHE[key_code]
+
+    found = None
+    for attr in dir(pygame):
+        if not attr.startswith("K_"):
+            continue
+        try:
+            if getattr(pygame, attr) == key_code:
+                found = attr
+                break
+        except Exception:
+            continue
+
+    _KEY_CONSTANT_CACHE[key_code] = found
+    return found
 
 
 def key_name_to_key(name):

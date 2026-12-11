@@ -196,6 +196,7 @@ def get_default_save_data():
             "music_volume": 0.7,
             "sfx_volume": 1.0,
             "hud_opacity": 255,
+            "sound_volume": 32,
             "controls": {
                 "left": ["K_LEFT", "K_a"],
                 "right": ["K_RIGHT", "K_d"],
@@ -450,12 +451,30 @@ class SaveManager:
             controls[action][slot] = key_name
             self.save()
 
+    def get_sound_volume(self):
+        """Sound effects volume in percent (0..100)."""
+        try:
+            return max(0, min(100, int(self.settings.get("sound_volume", 32))))
+        except (TypeError, ValueError):
+            return 32
+
+    def set_sound_volume(self, value, persist=True):
+        self.settings["sound_volume"] = max(0, min(100, int(value)))
+        if persist:
+            self.save()
+        try:
+            from audio import sound_manager
+            sound_manager.set_volume(self.settings["sound_volume"] / 100.0)
+        except Exception:
+            pass
+
     def get_hud_opacity(self):
         return self.settings.get("hud_opacity", 255)
 
-    def set_hud_opacity(self, value):
-        self.settings["hud_opacity"] = max(0, min(255, value))
-        self.save()
+    def set_hud_opacity(self, value, persist=True):
+        self.settings["hud_opacity"] = max(0, min(255, int(value)))
+        if persist:
+            self.save()
 
     def get_resolution(self):
         """Window size. Falls back to the default if the saved value is odd."""

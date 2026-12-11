@@ -14,7 +14,7 @@ from renderer import font_manager, sprite_renderer
 from utils import (
     draw_rounded_rect, draw_text_with_alpha, draw_button,
     point_in_rect, create_surface_with_alpha, darken_color, lighten_color,
-    SKIN_COLORS, THEME_COLORS
+    SKIN_COLORS, THEME_COLORS, get_mouse_pos
 )
 
 
@@ -211,7 +211,7 @@ class Shop:
         self.max_scroll = max(0, total_height - visible_height)
 
         # Update mouse hover
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         self.hovered_item = None
         for idx, (item_id, _) in enumerate(items):
             item_y = self.content_y + idx * (self.item_height + self.item_padding) - self.scroll_y
@@ -241,7 +241,7 @@ class Shop:
 
         # Back button
         back_text = get_text("menu_back")
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
         back_rect = pygame.Rect(10, 10, 80, 35)
         back_hover = back_rect.collidepoint(mx, my)
         draw_button(surface, back_text, font_manager.get_font(14),
@@ -273,7 +273,7 @@ class Shop:
     def _draw_tabs(self, surface):
         """Draw tab buttons."""
         tab_width = self.screen_width // len(self.tabs)
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
 
         tab_names = {
             ShopTab.SKINS: get_text("shop_skins"),
@@ -317,7 +317,7 @@ class Shop:
         category = self._get_category_for_tab()
         equip_category = self._get_equip_category_for_tab()
 
-        mx, my = pygame.mouse.get_pos()
+        mx, my = get_mouse_pos()
 
         for idx, (item_id, item_data) in enumerate(items):
             item_y = self.content_y + idx * (self.item_height + self.item_padding) - int(self.scroll_y)

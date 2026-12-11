@@ -4,6 +4,7 @@ Tracks player progress and unlocks achievements.
 """
 
 import pygame
+from audio import sound_manager
 import time
 import math
 
@@ -484,6 +485,7 @@ class AchievementManager:
                         self.notifications.append(
                             AchievementNotification(ach_id)
                         )
+                        sound_manager.play("achieve")
             except Exception as e:
                 pass  # Silently skip broken achievement checks
 

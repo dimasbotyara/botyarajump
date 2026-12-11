@@ -8,6 +8,7 @@ import math
 import random
 
 from settings import save_manager
+from audio import sound_manager
 from utils import distance, create_surface_with_alpha
 
 
@@ -206,6 +207,7 @@ class CoinManager:
         if collected_total > 0:
             save_manager.earn_coins(collected_total)
             player.session_coins += collected_total
+            sound_manager.play("coin")
 
         return collected_total
 

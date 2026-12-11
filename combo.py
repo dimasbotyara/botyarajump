@@ -4,6 +4,7 @@ Tracks kill combos and score multipliers.
 """
 
 import pygame
+from audio import sound_manager
 import math
 
 from settings import save_manager
@@ -125,6 +126,7 @@ class ComboSystem:
         for threshold, ach_id in thresholds.items():
             if self.current_combo >= threshold and threshold not in self.thresholds_hit:
                 self.thresholds_hit.add(threshold)
+                sound_manager.play("combo")
 
     def _get_combo_color(self):
         """Get color based on combo level."""

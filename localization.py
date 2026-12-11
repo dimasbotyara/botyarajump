@@ -127,6 +127,10 @@ TEXTS = {
         "en": "Controls",
         "ru": "Управление"
     },
+    "settings_sound": {
+        "en": "Sound volume",
+        "ru": "Громкость звука"
+    },
     "settings_resolution": {
         "en": "Window size",
         "ru": "Размер окна"
@@ -134,6 +138,10 @@ TEXTS = {
     "settings_fullscreen": {
         "en": "Fullscreen",
         "ru": "Полный экран"
+    },
+    "settings_sound": {
+        "en": "Sound volume",
+        "ru": "Громкость звука"
     },
     "settings_resolution": {
         "en": "Resolution",
@@ -929,6 +937,8 @@ TEXTS = {
         "en": "Level saved!",
         "ru": "Уровень сохранён!"
     },
+    "controls_hint": {"en": "Click a slot, then press the new key",
+                      "ru": "Нажми на слот, затем — на новую клавишу"},
     "editor_undo": {"en": "Undone", "ru": "Действие отменено"},
     "editor_nothing_to_undo": {"en": "Nothing to undo", "ru": "Нечего отменять"},
     "editor_selected": {"en": "Selected", "ru": "Выбрано"},

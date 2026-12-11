@@ -1,0 +1,70 @@
+"""Keyboard prompt assets used by the controls screen."""
+
+import os
+
+import pygame
+import pytest
+
+import keyprompts
+from keyprompts import KeyPromptSet, keyprompts as prompts
+
+
+def test_assets_are_bundled():
+    assert os.path.exists(keyprompts.FONT_PATH)
+    assert os.path.exists(keyprompts.MAP_PATH)
+    assets_dir = os.path.dirname(os.path.dirname(keyprompts.MAP_PATH))
+    assert os.path.exists(os.path.join(assets_dir, "..", "LICENSE-Kenney-InputPrompts.txt"))
+
+
+def test_prompt_font_loads():
+    assert prompts.available()
+
+
+def test_key_mapping():
+    assert prompts.for_key("K_LEFT") == "keyboard_arrow_left"
+    assert prompts.for_key("K_SPACE") == "keyboard_space"
+    assert prompts.for_key("K_ESCAPE") == "keyboard_escape"
+    assert prompts.for_key("K_LSHIFT") == "keyboard_shift"
+    assert prompts.for_key("K_a") == "keyboard_a"
+    assert prompts.for_key("K_5") == "keyboard_5"
+    assert prompts.for_key("K_F5") == "keyboard_f5"
+
+
+def test_unknown_keys_have_no_prompt():
+    assert prompts.for_key("") is None
+    assert prompts.for_key(None) is None
+    assert prompts.for_key("K_NOT_A_KEY") is None
+
+
+def test_render_scales_to_requested_height():
+    surface = prompts.render("keyboard_escape", 24)
+    assert surface is not None
+    assert surface.get_height() == 24
+
+
+def test_draw_returns_a_rect():
+    canvas = pygame.Surface((200, 100))
+    rect = prompts.draw(canvas, "keyboard_arrow_left", (10, 10), 30)
+    assert rect is not None
+    assert rect.width > 0 and rect.height == 30
+
+    assert prompts.draw(canvas, "nope", (0, 0), 20) is None
+
+
+def test_draw_key_for_known_and_unknown_bindings():
+    canvas = pygame.Surface((200, 100))
+    assert prompts.draw_key(canvas, "K_SPACE", (10, 10), 24) is not None
+    assert prompts.draw_key(canvas, "K_NOPE", (10, 10), 24) is None
+
+
+def test_missing_font_degrades_gracefully(tmp_path):
+    empty = KeyPromptSet(font_path=str(tmp_path / "missing.ttf"),
+                         map_path=str(tmp_path / "missing.txt"))
+    assert not empty.available()
+    assert empty.render("keyboard_a", 20) is None
+
+
+def test_controls_screen_draws_prompts(game):
+    game.ui.state = "controls"
+    game.draw()
+    assert game.ui._control_rects

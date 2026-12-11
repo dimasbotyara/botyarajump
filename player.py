@@ -12,6 +12,7 @@ from settings import (
     save_manager
 )
 from utils import clamp, key_name_to_key, frame_rate_factor, decay_factor
+from audio import sound_manager
 
 
 class Bullet:
@@ -263,6 +264,7 @@ class Player:
         bullet = Bullet(bullet_x, bullet_y, 0, -1, speed=bullet_speed)
         self.bullets.append(bullet)
         self.is_shooting = True
+        sound_manager.play("shoot")
         self._shoot_timer = 0.15
 
     def update(self, dt):
