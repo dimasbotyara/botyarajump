@@ -487,6 +487,15 @@ def open_folder(path):
         subprocess.Popen(["xdg-open", path])
 
 
+def open_url(url):
+    """Open a link in the user's browser. Never raises."""
+    try:
+        import webbrowser
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
+
+
 def copy_to_clipboard(text):
     """Copy text to system clipboard."""
     try:

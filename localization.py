@@ -79,9 +79,66 @@ TEXTS = {
         "en": "Settings",
         "ru": "Настройки"
     },
+    "menu_credits": {
+        "en": "Credits",
+        "ru": "Титры"
+    },
     "menu_quit": {
         "en": "Quit",
         "ru": "Выход"
+    },
+    # === CREDITS ===
+    "credits_title": {
+        "en": "Credits",
+        "ru": "Титры"
+    },
+    "credits_section_engine": {
+        "en": "Technology",
+        "ru": "Технологии"
+    },
+    "credits_section_assets": {
+        "en": "Graphics & Sound",
+        "ru": "Графика и звук"
+    },
+    "credits_section_fonts": {
+        "en": "Fonts",
+        "ru": "Шрифты"
+    },
+    "credits_role_framework": {
+        "en": "game framework",
+        "ru": "движок игры"
+    },
+    "credits_role_language": {
+        "en": "programming language",
+        "ru": "язык программирования"
+    },
+    "credits_role_clipboard": {
+        "en": "clipboard support",
+        "ru": "работа с буфером обмена"
+    },
+    "credits_role_icons": {
+        "en": "interface icons",
+        "ru": "иконки интерфейса"
+    },
+    "credits_role_keys": {
+        "en": "keyboard prompts",
+        "ru": "кейкапы клавиш"
+    },
+    "credits_role_sound": {
+        "en": "sound effects",
+        "ru": "звуковые эффекты"
+    },
+    "credits_role_font": {
+        "en": "font",
+        "ru": "шрифт"
+    },
+    "credits_hint": {
+        "en": "Click a row to open its page in the browser",
+        "ru": "Нажми на строку — откроется страница в браузере"
+    },
+    "credits_thanks": {
+        "en": "Made with pygame-ce. Thanks for playing!",
+        "ru": "Сделано на pygame-ce. Спасибо, что играешь!"
     },
     "menu_back": {
         "en": "Back",

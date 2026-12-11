@@ -13,11 +13,12 @@ from localization import get_text, get_key_display_name
 from keyprompts import keyprompts
 from renderer import font_manager, sprite_renderer
 from icons import icons
+from credits import CREDIT_SECTIONS, VERSION_TAG
 from utils import (
     draw_rounded_rect, draw_text_with_alpha, draw_button,
     draw_slider, draw_toggle, point_in_rect, create_surface_with_alpha,
-    format_time, open_folder, key_name_to_key, darken_color, lighten_color,
-    get_mouse_pos
+    format_time, open_folder, open_url, key_name_to_key, darken_color,
+    lighten_color, get_mouse_pos
 )
 
 
@@ -49,6 +50,7 @@ class UIState:
     CUSTOM_LEVELS = "custom_levels"
     DAILY_QUESTS = "daily_quests"
     MODE_SELECT = "mode_select"
+    CREDITS = "credits"
 
 
 class Button:
@@ -98,6 +100,10 @@ class UI:
 
         # Stats scroll
         self.stats_scroll = 0
+        self.credits_scroll = 0
+        self.credits_max_scroll = 0
+        self._credit_rects = []
+        self._credits_hover_url = None
         self.mode_scroll = 0
 
         # Custom levels list
@@ -237,6 +243,7 @@ class UI:
             (get_text("menu_editor"), (100, 80, 60), "editor"),
             (get_text("menu_custom_levels"), (80, 80, 100), "custom_levels"),
             (get_text("menu_settings"), (80, 80, 100), "settings"),
+            (get_text("menu_credits"), (70, 90, 120), "credits"),
             (get_text("menu_quit"), (120, 50, 50), "quit"),
         ]
 
@@ -249,19 +256,13 @@ class UI:
                         (btn_x, y, btn_w, btn_h), color, hover=hover, icon=icon)
             self._menu_buttons.append(rect)
 
-        # Attribution (icons and bundled fonts)
-        credit_font = font_manager.get_font(9)
-        credit = ("Icons: Lucide (ISC) · Keys & audio: Kenney (CC0) · "
-                  "Fonts: Nunito, Comfortaa, JetBrains Mono, Noto Emoji (OFL)")
-        credit_surf = credit_font.render(credit, True, (225, 228, 238))
-        strip = pygame.Rect(self.screen_width // 2 - credit_surf.get_width() // 2 - 8,
-                            self.screen_height - 22,
-                            credit_surf.get_width() + 16, 18)
-        strip_surf = create_surface_with_alpha(strip.w, strip.h)
-        pygame.draw.rect(strip_surf, (15, 18, 28, 130), (0, 0, strip.w, strip.h),
-                         border_radius=6)
-        surface.blit(strip_surf, (strip.x, strip.y))
-        surface.blit(credit_surf, (strip.x + 8, strip.y + 3))
+        # Version tag (licences live on the Credits screen now)
+        version_surf = font_manager.get_font(9).render(VERSION_TAG, True,
+                                                       (205, 212, 232))
+        version_surf.set_alpha(150)
+        surface.blit(version_surf,
+                     (self.screen_width - version_surf.get_width() - 8,
+                      self.screen_height - version_surf.get_height() - 4))
 
     def handle_main_menu(self, event):
         """Handle main menu clicks. Returns action string or None."""
@@ -271,7 +272,7 @@ class UI:
             mx, my = event.pos
             actions = [
                 "play", "story", "shop", "quests", "achievements", "statistics",
-                "editor", "custom_levels", "settings", "quit"
+                "editor", "custom_levels", "settings", "credits", "quit"
             ]
             for i, rect in enumerate(self._menu_buttons):
                 if rect.collidepoint(mx, my):
@@ -1055,6 +1056,123 @@ class UI:
                     self._rebind_slot = slot
                     return None
 
+        return None
+
+    # ==================================================
+    # CREDITS
+    # ==================================================
+
+    _CREDIT_ROW_H = 46
+
+    def draw_credits(self, surface):
+        """Draw the credits screen: technology, assets and fonts."""
+        surface.fill((26, 28, 44))
+
+        title_surf = font_manager.get_title_font(22).render(
+            get_text("credits_title"), True, (255, 255, 255))
+        surface.blit(title_surf,
+                     (self.screen_width // 2 - title_surf.get_width() // 2, 14))
+
+        mx, my = get_mouse_pos()
+        back_rect = pygame.Rect(10, 10, 80, 35)
+        draw_button(surface, get_text("menu_back"), font_manager.get_font(13),
+                    back_rect, (80, 80, 100),
+                    hover=back_rect.collidepoint(mx, my), icon="back", icon_size=14)
+
+        name_font = font_manager.get_bold_font(13)
+        meta_font = font_manager.get_font(10)
+        url_font = font_manager.get_font(9)
+        section_font = font_manager.get_bold_font(11)
+
+        top = 56
+        bottom = self.screen_height - 34
+        surface.set_clip(pygame.Rect(0, top, self.screen_width,
+                                     bottom - top))
+
+        y = top + 4 - int(self.credits_scroll)
+        row_w = self.screen_width - 20
+        self._credit_rects = []
+        self._credits_hover_url = None
+
+        for section in CREDIT_SECTIONS:
+            header = section_font.render(get_text(section["title"]).upper(),
+                                         True, (140, 190, 255))
+            if y + 20 >= top and y <= bottom:
+                surface.blit(header, (16, y))
+                pygame.draw.line(surface, (52, 56, 78),
+                                 (16 + header.get_width() + 10, y + 8),
+                                 (row_w, y + 8))
+            y += 22
+
+            for item in section["items"]:
+                row = pygame.Rect(10, y, row_w, self._CREDIT_ROW_H - 4)
+                if row.bottom >= top and row.top <= bottom:
+                    hover = row.collidepoint(mx, my)
+                    draw_rounded_rect(surface,
+                                      (56, 60, 88) if hover else (44, 47, 68),
+                                      row, 8)
+
+                    icons.draw(surface, item["icon"], (22, row.y + 11), 18,
+                               (200, 210, 240))
+
+                    name_surf = name_font.render(item["name"], True,
+                                                 (232, 236, 248))
+                    surface.blit(name_surf, (48, row.y + 4))
+
+                    role = f'{get_text(item["role"])} · {item["licence"]}'
+                    meta_surf = meta_font.render(role, True, (150, 158, 190))
+                    surface.blit(meta_surf, (48, row.y + 24))
+
+                    link_surf = url_font.render(item["url"], True,
+                                                (120, 195, 255))
+                    link_x = row.right - link_surf.get_width() - 26
+                    if link_x > 48 + name_surf.get_width():
+                        surface.blit(link_surf, (link_x, row.y + 16))
+                        icons.draw(surface, "arrow-up-right",
+                                   (row.right - 18, row.y + 15), 11,
+                                   (120, 195, 255))
+                    if hover:
+                        self._credits_hover_url = item["url"]
+
+                    self._credit_rects.append((row, item["url"]))
+                y += self._CREDIT_ROW_H
+
+            y += 6
+
+        y += 8
+        thanks = meta_font.render(get_text("credits_thanks"), True,
+                                  (160, 168, 196))
+        if y + 20 >= top and y <= bottom:
+            surface.blit(thanks, (self.screen_width // 2 - thanks.get_width() // 2, y))
+        content_bottom = y + 24
+        self.credits_max_scroll = max(0, content_bottom - bottom)
+
+        surface.set_clip(None)
+
+        hint = font_manager.get_font(9).render(get_text("credits_hint"), True,
+                                               (125, 132, 160))
+        surface.blit(hint, (self.screen_width // 2 - hint.get_width() // 2,
+                            self.screen_height - 20))
+
+        version_surf = font_manager.get_font(9).render(VERSION_TAG, True,
+                                                       (150, 158, 186))
+        surface.blit(version_surf, (10, self.screen_height - 20))
+
+    def handle_credits(self, event):
+        """Handle the credits screen. Returns 'back' or None."""
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            return "back"
+        if event.type == pygame.MOUSEWHEEL:
+            self.credits_scroll -= event.y * 24
+            self.credits_scroll = max(0, min(self.credits_scroll,
+                                             self.credits_max_scroll))
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if pygame.Rect(10, 10, 80, 35).collidepoint(event.pos):
+                return "back"
+            for rect, url in self._credit_rects:
+                if rect.collidepoint(event.pos):
+                    open_url(url)
+                    return None
         return None
 
     # ==================================================
