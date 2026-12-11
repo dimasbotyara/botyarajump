@@ -31,6 +31,7 @@ ALIASES = {
     "editor": "pencil-ruler",
     "custom_levels": "folder-open",
     "story": "book-open",
+    "credits": "scroll-text",
     "play": "play",
     "pause": "pause",
     "lock": "lock",

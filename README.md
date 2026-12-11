@@ -9,6 +9,7 @@
 ![Pygame-CE](https://img.shields.io/badge/Engine-Pygame--CE%202.5%2B-green.svg)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-orange.svg)
 ![License](https://img.shields.io/badge/License-MIT-purple.svg)
+![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)
 
 ---
 
@@ -247,10 +248,13 @@ Tests run with the dummy SDL drivers, so no display or sound device is needed.
 
 ## 📜 Credits & Licenses
 
-All bundled assets are freely redistributable:
+Everything the game uses is credited **inside the game** — open **Credits** (Титры) on the main menu, right above *Quit*. Every row is a link that opens the original project in your browser. The same list lives here:
 
 | Asset | Source | License |
 |---|---|---|
+| **pygame-ce** (engine) | [pyga.me](https://pyga.me) | LGPL-2.1 |
+| **Python** | [python.org](https://www.python.org) | PSF-2.0 |
+| **pyperclip** (clipboard) | [asweigart/pyperclip](https://github.com/asweigart/pyperclip) | BSD-3-Clause |
 | **Icons** (`assets/icons/lucide.ttf`) | [Lucide](https://lucide.dev) icon set | ISC — see `assets/icons/LICENSE-Lucide.txt` |
 | **Nunito** (body / UI) | [googlefonts/nunito](https://github.com/googlefonts/nunito) | SIL OFL 1.1 |
 | **Comfortaa** (titles) | [googlefonts/comfortaa](https://github.com/googlefonts/comfortaa) | SIL OFL 1.1 |
@@ -259,7 +263,7 @@ All bundled assets are freely redistributable:
 | **Keyboard prompts** (`assets/prompts/`) | [Kenney Input Prompts](https://kenney.nl/assets/input-prompts) | CC0 1.0 |
 | **Sound effects** (`assets/audio/`) | [Kenney Digital Audio](https://kenney.nl/assets/digital-audio) | CC0 1.0 |
 
-The licence texts live next to the files (`assets/fonts/OFL-*.txt`, `assets/icons/LICENSE-Lucide.txt`, `assets/prompts/LICENSE-Kenney-InputPrompts.txt`, `assets/audio/kenney_digital-audio/License.txt`), and the same credit line is shown on the main menu.
+The licence texts live next to the files (`assets/fonts/OFL-*.txt`, `assets/icons/LICENSE-Lucide.txt`, `assets/prompts/LICENSE-Kenney-InputPrompts.txt`, `assets/audio/kenney_digital-audio/License.txt`). See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ---
 

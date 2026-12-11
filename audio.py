@@ -126,6 +126,15 @@ class SoundManager:
     def is_muted(self):
         return self._muted
 
+    def stop_all(self):
+        """Silence everything (used on shutdown)."""
+        if not self.enabled:
+            return
+        try:
+            pygame.mixer.stop()
+        except Exception:
+            pass
+
     def play(self, event, now=None, volume_scale=1.0):
         """Play a random variant of ``event`` (rate limited)."""
         if self._muted or not self.enabled:

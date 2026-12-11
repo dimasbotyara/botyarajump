@@ -12,6 +12,7 @@ import os
 
 from settings import save_manager, DEFAULT_WIDTH, DEFAULT_HEIGHT, STORY_LEVELS_DIR
 from audio import sound_manager
+from credits import VERSION_TAG
 from keyprompts import keyprompts
 from localization import get_text
 from renderer import font_manager, sprite_renderer
@@ -64,7 +65,7 @@ class Game:
         self.window = pygame.display.set_mode(
             self._window_size(), self._window_flags())
         self._update_mouse_transform()
-        pygame.display.set_caption("botyarajump")
+        pygame.display.set_caption(f"botyarajump {VERSION_TAG}")
 
         # Internal drawing surface (fixed size)
         self.screen = pygame.Surface((self.virtual_w, self.virtual_h)).convert()
@@ -894,6 +895,11 @@ class Game:
                     self.state = GameState.PLAYING
                     self.ui.state = UIState.PLAYING
 
+        elif ui_state == UIState.CREDITS:
+            action = self.ui.handle_credits(event)
+            if action == "back":
+                self.ui.state = UIState.MAIN_MENU
+
         elif ui_state == UIState.LEVEL_EDITOR:
             if self._level_editor:
                 action = self._level_editor.handle_event(event)
@@ -924,6 +930,9 @@ class Game:
         elif action == "custom_levels":
             self.ui.refresh_custom_levels()
             self.ui.state = UIState.CUSTOM_LEVELS
+        elif action == "credits":
+            self.ui.credits_scroll = 0
+            self.ui.state = UIState.CREDITS
         elif action == "settings":
             self.achievement_manager.flag("settings_opened")
             self.achievement_manager.check_all(0)
@@ -1060,6 +1069,9 @@ class Game:
 
         elif ui_state == UIState.CUSTOM_LEVELS:
             self.ui.draw_custom_levels(self.screen)
+
+        elif ui_state == UIState.CREDITS:
+            self.ui.draw_credits(self.screen)
 
         elif ui_state == UIState.LEVEL_EDITOR:
             if self._level_editor:
@@ -1297,23 +1309,42 @@ class Game:
 
     def run(self):
         """Main game loop."""
-        while self.running:
-            dt = self.clock.tick(self.fps) / 1000.0
-            dt = min(dt, 0.05)
+        try:
+            while self.running:
+                dt = self.clock.tick(self.fps) / 1000.0
+                dt = min(dt, 0.05)
 
-            for event in pygame.event.get():
-                if event.type == pygame.VIDEORESIZE:
+                for event in pygame.event.get():
+                    if event.type == pygame.VIDEORESIZE:
+                        self.handle_event(event)
+                        continue
+
+                    # Translate mouse coordinates to virtual space
+                    if hasattr(event, 'pos'):
+                        event.pos = self._map_mouse_coords(event.pos)
+
                     self.handle_event(event)
-                    continue
 
-                # Translate mouse coordinates to virtual space
-                if hasattr(event, 'pos'):
-                    event.pos = self._map_mouse_coords(event.pos)
+                self.update(dt)
+                self.draw()
+        finally:
+            self.shutdown()
 
-                self.handle_event(event)
+    def shutdown(self):
+        """Save progress and close pygame. Safe to call more than once."""
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
+        self.running = False
 
-            self.update(dt)
-            self.draw()
+        try:
+            save_manager.save()
+        except Exception:
+            pass
 
-        save_manager.save()
-        pygame.quit()
+        sound_manager.stop_all()
+
+        try:
+            pygame.quit()
+        except Exception:
+            pass
