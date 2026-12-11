@@ -76,7 +76,10 @@ def get_story_text(level_num, text_type="intro"):
 
 def generate_default_levels():
     """Generate default story level files if they don't exist."""
-    os.makedirs(STORY_LEVELS_DIR, exist_ok=True)
+    try:
+        os.makedirs(STORY_LEVELS_DIR, exist_ok=True)
+    except OSError:
+        return
 
     default_levels = {
         1: _generate_level_1(),
@@ -92,7 +95,7 @@ def generate_default_levels():
             try:
                 with open(filepath, 'w', encoding='utf-8') as f:
                     json.dump(data, f, indent=2, ensure_ascii=False)
-            except IOError:
+            except OSError:
                 pass
 
 
