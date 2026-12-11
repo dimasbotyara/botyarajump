@@ -5,7 +5,9 @@ Handles loading/saving all game settings and save data.
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 
 APP_NAME = "botyarajump"
 
@@ -33,7 +35,14 @@ def get_config_dir():
 # User config & data paths (stored in OS config directory)
 CONFIG_DIR = get_config_dir()
 SAVE_FILE = os.path.join(CONFIG_DIR, "save_data.json")
+BACKUP_FILE = SAVE_FILE + ".bak"
 CUSTOM_LEVELS_DIR = os.path.join(CONFIG_DIR, "custom_levels")
+
+
+def get_backup_path():
+    """Backup file path, derived at call time so SAVE_FILE stays patchable."""
+    return SAVE_FILE + ".bak"
+
 
 # Bundled resources path
 STORY_LEVELS_DIR = get_resource_path("levels")
@@ -276,27 +285,73 @@ class SaveManager:
         self.load()
 
     def load(self):
-        """Load save data from file, merging with defaults."""
+        """Load save data from file, merging with defaults.
+
+        Falls back to the ``.bak`` copy if the main file is missing or corrupt,
+        so a crash in the middle of a write can no longer wipe all progress.
+        """
+        backup_path = get_backup_path()
+        for path in (SAVE_FILE, backup_path):
+            if not os.path.exists(path):
+                continue
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    loaded = json.load(f)
+                if not isinstance(loaded, dict):
+                    raise ValueError("save file root is not a JSON object")
+                self.data = deep_merge(get_default_save_data(), loaded)
+                if path == backup_path:
+                    print("Warning: main save file unreadable, restored from backup")
+                    self.save()
+                return
+            except (json.JSONDecodeError, IOError, KeyError, TypeError, ValueError) as e:
+                print(f"Warning: Could not load save file '{path}': {e}")
+
+        # Nothing usable: keep the broken file around for inspection, then start fresh
         if os.path.exists(SAVE_FILE):
             try:
-                with open(SAVE_FILE, 'r', encoding='utf-8') as f:
-                    loaded = json.load(f)
-                self.data = deep_merge(get_default_save_data(), loaded)
-            except (json.JSONDecodeError, IOError, KeyError) as e:
-                print(f"Warning: Could not load save file: {e}")
-                self.data = get_default_save_data()
-        else:
-            self.data = get_default_save_data()
-            self.save()
+                shutil.copyfile(SAVE_FILE, SAVE_FILE + ".corrupt")
+            except OSError:
+                pass
+        self.data = get_default_save_data()
+        self.save()
 
     def save(self):
-        """Save data to file."""
+        """Save data atomically.
+
+        Writes to a temp file in the same directory, fsyncs it, rotates the
+        previous save to ``.bak`` and only then replaces the real file with
+        ``os.replace``. A crash or power loss can no longer leave a half-written
+        JSON that destroys the player's progress.
+        """
+        directory = os.path.dirname(SAVE_FILE) or "."
+        tmp_path = None
         try:
-            os.makedirs(os.path.dirname(SAVE_FILE), exist_ok=True)
-            with open(SAVE_FILE, 'w', encoding='utf-8') as f:
+            os.makedirs(directory, exist_ok=True)
+
+            fd, tmp_path = tempfile.mkstemp(prefix=".save_data_", suffix=".tmp",
+                                            dir=directory)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, indent=2, ensure_ascii=False)
-        except OSError as e:
+                f.flush()
+                os.fsync(f.fileno())
+
+            if os.path.exists(SAVE_FILE):
+                try:
+                    shutil.copyfile(SAVE_FILE, get_backup_path())
+                except OSError:
+                    pass  # A stale backup is better than a failed save
+
+            os.replace(tmp_path, SAVE_FILE)
+            tmp_path = None
+        except (OSError, TypeError, ValueError) as e:
             print(f"Warning: Could not save file: {e}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     # --- Convenience getters/setters ---
 

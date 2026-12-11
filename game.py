@@ -5,6 +5,7 @@ Main game logic, state management, and gameplay loop.
 
 import pygame
 import math
+import random
 import time
 import json
 import os
@@ -159,8 +160,13 @@ class Game:
         self.gravity_mode = "normal"
         self.icicle_timer = 0.0
 
-        import settings
-        settings.GRAVITY = 0.5
+        # Mode rules that must be known *before* systems are reset:
+        # player.reset() re-applies skin passives, and manager resets re-read
+        # the difficulty profile.
+        self.player.shields_disabled = (mode_id == "hardcore")
+        self.player.gravity_scale = 1.0
+        self.player.speed_scale = 1.0
+        self.platform_manager.set_mode(mode_id)
 
         # Reset all systems
         self.camera.reset()
@@ -170,17 +176,15 @@ class Game:
         )
         self.platform_manager.reset()
 
-        if mode_id == "hardcore":
-            self.platform_manager.spring_chance = 0
-            self.platform_manager.portal_chance = 0
-            self.platform_manager.moving_chance = 0.25
-        elif mode_id == "ice":
-            self.platform_manager.ice_chance = 1.0
-        elif mode_id == "boss":
-            self.enemy_manager.spawn_chance = 0.14
-
         self.enemy_manager.reset()
+        if mode_id == "boss":
+            # Boss Mayhem: denser UFO/cloud spawns (applied after the reset,
+            # which would otherwise overwrite it with the difficulty value).
+            self.enemy_manager.spawn_chance = 0.18
+
         self.powerup_manager.reset()
+        # Hardcore: no powerups at all
+        self.powerup_manager.enabled = (mode_id != "hardcore")
         self.coin_manager.reset()
         self.booster_manager.reset()
         self.combo.reset()
@@ -237,6 +241,12 @@ class Game:
 
         self.camera.reset()
 
+        # Story/custom levels always use default mode rules; make sure nothing
+        # leaks over from a previous Hardcore/Gravity run.
+        self.player.shields_disabled = False
+        self.player.gravity_scale = 1.0
+        self.player.speed_scale = 1.0
+
         # Find start position
         grid_size = level_data.get("grid_size", 32)
         start_x = self.screen_width // 2 - 20
@@ -270,6 +280,19 @@ class Game:
 
         self.story_finish_y = level_data.get("finish_y", 0) * grid_size
         save_manager.add_stat("total_games")
+
+    # Gravity Chaos presets: gravity_mode -> (gravity_scale, speed_scale)
+    GRAVITY_MODE_PRESETS = {
+        "normal": (1.0, 1.0),
+        "low": (0.45, 1.0),     # Moon gravity: floaty jumps
+        "heavy": (1.75, 1.0),   # Heavy: fast, punishing falls
+        "hyper": (1.20, 1.25),  # Hyper speed: faster everything
+    }
+
+    def _apply_gravity_mode(self):
+        """Apply the current Gravity Chaos preset to the player."""
+        self.player.gravity_scale, self.player.speed_scale = \
+            self.GRAVITY_MODE_PRESETS.get(self.gravity_mode, (1.0, 1.0))
 
     def _on_booster_activate(self, booster_id):
         """Callback when a booster is activated."""
@@ -488,13 +511,7 @@ class Game:
             if self.gravity_timer <= 0:
                 self.gravity_timer = 15.0
                 self.gravity_mode = random.choice(["normal", "low", "heavy", "hyper"])
-                import settings
-                if self.gravity_mode == "low":
-                    settings.GRAVITY = 0.25
-                elif self.gravity_mode == "heavy":
-                    settings.GRAVITY = 0.85
-                else:
-                    settings.GRAVITY = 0.5
+                self._apply_gravity_mode()
                 self.camera.shake(4, 0.2)
 
         elif mode == "ice" and self.player.alive:
@@ -520,8 +537,9 @@ class Game:
 
     def _on_player_death(self):
         """Handle player death."""
-        import settings
-        settings.GRAVITY = 0.5
+        # Reset physics modifiers (Gravity Chaos leaves them changed)
+        self.player.gravity_scale = 1.0
+        self.player.speed_scale = 1.0
 
         self.particles.emit_death(
             self.player.x + self.player.width // 2,

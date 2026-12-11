@@ -60,7 +60,7 @@ TEXTS = {
     "mode_time_attack_title": {"en": "Time Attack", "ru": "Гонка со Временем"},
     "mode_time_attack_desc": {"en": "30s timer! Jump and collect to gain time", "ru": "Таймер 30 сек! Прыжки дают секунды"},
     "mode_hardcore_title": {"en": "Hardcore", "ru": "Хардкор"},
-    "mode_hardcore_desc": {"en": "No powerups, no shields, 1 life", "ru": "Без бонусов, без щитов, 1 жизнь"},
+    "mode_hardcore_desc": {"en": "No powerups, no shields, tighter gaps", "ru": "Без бонусов и щитов, платформы дальше друг от друга"},
     "mode_mirror_title": {"en": "Mirror World", "ru": "Зеркальный Мир"},
     "mode_mirror_desc": {"en": "Left is Right, Right is Left!", "ru": "Управление инвертировано (влево = вправо)"},
     "mode_boss_title": {"en": "Boss Mayhem", "ru": "Атака Боссов"},
