@@ -7,14 +7,40 @@ import json
 import os
 import sys
 
-# Path to save file in project directory
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save_data.json")
-CUSTOM_LEVELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "custom_levels")
-STORY_LEVELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "levels")
+APP_NAME = "BotyaraJump"
 
-# Ensure directories exist
+
+def get_resource_path(relative_path):
+    """Get absolute path to bundled resource (works in dev and PyInstaller)."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        base_path = sys._MEIPASS
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
+
+def get_config_dir():
+    """Get OS-appropriate configuration/data directory for the application."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+    elif sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Application Support")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, APP_NAME)
+
+
+# User config & data paths (stored in OS config directory)
+CONFIG_DIR = get_config_dir()
+SAVE_FILE = os.path.join(CONFIG_DIR, "save_data.json")
+CUSTOM_LEVELS_DIR = os.path.join(CONFIG_DIR, "custom_levels")
+
+# Bundled resources path
+STORY_LEVELS_DIR = get_resource_path("levels")
+
+# Ensure user directories exist
+os.makedirs(CONFIG_DIR, exist_ok=True)
 os.makedirs(CUSTOM_LEVELS_DIR, exist_ok=True)
-os.makedirs(STORY_LEVELS_DIR, exist_ok=True)
 
 # Screen defaults
 DEFAULT_WIDTH = 480
@@ -266,9 +292,10 @@ class SaveManager:
     def save(self):
         """Save data to file."""
         try:
+            os.makedirs(os.path.dirname(SAVE_FILE), exist_ok=True)
             with open(SAVE_FILE, 'w', encoding='utf-8') as f:
                 json.dump(self.data, f, indent=2, ensure_ascii=False)
-        except IOError as e:
+        except OSError as e:
             print(f"Warning: Could not save file: {e}")
 
     # --- Convenience getters/setters ---

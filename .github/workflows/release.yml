@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.asset_os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset_os: linux
+            sep: ":"
+            archive_ext: tar.gz
+          - os: windows-latest
+            asset_os: windows
+            sep: ";"
+            archive_ext: zip
+          - os: macos-latest
+            asset_os: macos
+            sep: ":"
+            archive_ext: tar.gz
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executable with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name BotyaraJump --add-data "levels${{ matrix.sep }}levels" main.py
+
+      - name: Package artifact (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p release_assets
+          if [ "${{ matrix.asset_os }}" = "macos" ] && [ -d "dist/BotyaraJump.app" ]; then
+            tar -czf "release_assets/BotyaraJump-${{ matrix.asset_os }}.tar.gz" -C dist BotyaraJump.app
+          else
+            tar -czf "release_assets/BotyaraJump-${{ matrix.asset_os }}.tar.gz" -C dist BotyaraJump
+          fi
+
+      - name: Package artifact (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_assets | Out-Null
+          Compress-Archive -Path dist/BotyaraJump.exe -DestinationPath "release_assets/BotyaraJump-${{ matrix.asset_os }}.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BotyaraJump-${{ matrix.asset_os }}
+          path: release_assets/*
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*
