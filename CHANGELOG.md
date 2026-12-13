@@ -4,6 +4,53 @@ All notable changes to **botyarajump** are listed here.
 The version is kept in `credits.py` (`__version__`) and shown in the bottom-right
 corner of the main menu.
 
+## [1.2.0] — 2026-12-13
+
+### Performance (the real cause of the 40-50 FPS cap)
+- **Daily quests were writing the save file on every frame.** `on_score()` runs from the
+  game loop ~60×/second, and it called `_save()` → `json.dump` + `os.fsync` + a `.bak`
+  copy each time. That is disk-bound work, which is why a Core 2 Duo laptop and an
+  i7-7700/GTX 1060 both capped out around 40-50 FPS. Progress is now written only when
+  a quest value actually changes, and score updates are throttled to once per 2 s.
+- **Coin pickups no longer hit the disk.** `coins.py` called `earn_coins(..., persist=True)`
+  per coin; it now uses `persist=False` and the running total is flushed with the regular
+  save on death / chapter complete / quit.
+- `draw_platform_normal()` created a brand-new `random.Random()` **per grass blade, per
+  platform, per frame** (~25 000 seeds/second) and recomputed colours inside the loop.
+  Both are hoisted out; the tuft pattern is now derived once per platform position.
+- Background decorations (clouds, bubbles, candy, lava) rebuilt their alpha surfaces every
+  frame. The sprites are cached now and only their offsets are animated — same look,
+  a fraction of the cost.
+- Window scaling reuses a single `_scaled_buffer` instead of allocating one per frame,
+  skips the resize entirely at 1:1 and uses the much cheaper `transform.scale` for
+  integer upscales (`transform.smoothscale` only for odd factors).
+- Measured headless (`profile_game.py`): 600 simulated frames went from **1.88 s → 0.67 s**
+  (≈320 → ≈890 fps equivalent), update cost 1.39 ms → 0.07 ms per frame. The test suite
+  dropped from 12.7 s to 6.0 s for the same 248 tests.
+
+### Custom levels are finite now (they used to be endless)
+- `PlatformManager` kept generating platforms above the last one forever, so a custom
+  level silently turned into an infinite climb after its own platforms ran out. Levels
+  that declare a finish line now set a generation ceiling; endless modes are unaffected.
+- Custom levels get the same progress bar and finish flag as story chapters, with the
+  level name in the HUD (no "Chapter 1" fallback, no story half-way unlock marker).
+- Reaching the flag opens a proper completion screen with the level name and time.
+  It deliberately does **not** go through `calculate_stars()`/`get_chapter()`, which
+  assume a story level 1..5 and would have crashed or reported a bogus chapter.
+- Completed custom levels are recorded in `custom_levels_beaten`
+  (`{path: {name, best_time, times_beaten}}`).
+- Leaving a custom level for an endless mode clears the ceiling again — previously the
+  leftover ceiling would have frozen endless generation completely.
+
+### Sound
+- Breakable board platforms crack with `spaceTrash5`/`spaceTrash3` + a short low
+  `lowDown` instead of the muddy `lowRandom` rumble.
+- Normal jumps now play a quiet `jump` blip (gain 0.22, 120 ms cooldown) — audible
+  enough to feel responsive, quiet enough not to nag.
+- Spring pads and purple portal platforms share the exact same `spring` cue. The cue is
+  played from `player.super_jump()`/`apply_portal()`, so the spring *powerup* gets it too
+  and a pad landing never plays it twice.
+
 ## [1.1.0] — 2026-12-11
 
 ### Sound

@@ -236,7 +236,8 @@ class SpringPlatform(Platform):
 
         self.spring_compressed = True
         self.spring_timer = 0
-        sound_manager.play("spring")
+        # Sound is played by player.super_jump() (reached via apply_spring),
+        # so the same cue covers both this pad and the spring powerup.
         return "spring"
 
     def _draw_specific(self, surface, x, y, renderer, theme):
@@ -325,6 +326,7 @@ class PortalPlatform(Platform):
         if not self.active:
             return None
         super().on_land(player)
+        # The "spring" cue is played by player.apply_portal()
         return "portal"
 
     def _draw_specific(self, surface, x, y, renderer, theme):
@@ -352,6 +354,9 @@ class PlatformManager:
         # Active game mode (see set_mode); tweaks the difficulty profile
         self.mode_id = "classic"
 
+        # Optional upper bound for generation (levels with a finish line)
+        self.generation_ceiling = None
+
         # Generation parameters (modified by difficulty)
         self._update_difficulty()
         self._apply_mode_overrides()
@@ -372,6 +377,14 @@ class PlatformManager:
     def set_mode(self, mode_id):
         """Set the game mode whose rules tweak platform generation."""
         self.mode_id = mode_id
+
+    def set_ceiling(self, y):
+        """Stop generating platforms above ``y`` (levels with a finish line).
+
+        Without a ceiling the generator keeps stacking platforms past the flag
+        forever, which is why custom levels used to turn into an endless climb.
+        """
+        self.generation_ceiling = y if y is not None else None
 
     def _apply_mode_overrides(self):
         """Layer mode-specific rules on top of the difficulty profile."""
@@ -473,6 +486,7 @@ class PlatformManager:
     def reset(self):
         """Reset for new game."""
         self.platforms.clear()
+        self.generation_ceiling = None  # endless again (see set_ceiling)
         self.highest_platform_y = self.screen_height
         self._last_platform_x = self.screen_width // 2
         self._last_platform_y = self.screen_height
@@ -630,6 +644,10 @@ class PlatformManager:
         while self.highest_platform_y > visible_top - 300:
             gap = self._get_platform_gap(self.highest_platform_y)
             new_y = self.highest_platform_y - gap
+
+            # Levels with a finish line are finite: never build past the flag
+            if self.generation_ceiling is not None and new_y < self.generation_ceiling:
+                break
             new_platform = self._create_reachable_platform(new_y)
             self.platforms.append(new_platform)
 

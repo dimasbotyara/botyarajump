@@ -205,7 +205,10 @@ class CoinManager:
                 collected_total += value
 
         if collected_total > 0:
-            save_manager.earn_coins(collected_total)
+            # persist=False: writing the save file (json.dump + fsync + .bak copy)
+            # on every single pickup was the main cause of the frame drops.
+            # Coins live in memory and are flushed on game over / pause / quit.
+            save_manager.earn_coins(collected_total, persist=False)
             player.session_coins += collected_total
             sound_manager.play("coin")
 

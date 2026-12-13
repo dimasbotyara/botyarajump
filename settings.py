@@ -276,7 +276,10 @@ def get_default_save_data():
                 "4": 0,
                 "5": 0
             }
-        }
+        },
+        # Custom levels completed by the player, keyed by level file path:
+        # {path: {"name": str, "best_time": float, "times_beaten": int}}
+        "custom_levels_beaten": {}
     }
 
 

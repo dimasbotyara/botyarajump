@@ -8,7 +8,7 @@ Names, roles and licences are language independent; the ``role`` and ``title``
 entries are localization keys (see ``localization.py``).
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 VERSION = __version__
 VERSION_TAG = f"v{__version__}"
 

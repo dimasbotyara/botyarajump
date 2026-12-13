@@ -238,6 +238,8 @@ class SpriteRenderer:
         self._cache = {}
         self._animation_time = 0
         self._bg_cache = {}  # Cache for background gradients
+        self._cloud_cache = {}  # Cache for cloud sprites + their anchors
+        self._deco_cache = {}  # Cache for bubbles / candy / lava sprites
 
     def update(self, dt):
         """Update animation time."""
@@ -247,6 +249,8 @@ class SpriteRenderer:
         """Clear sprite cache."""
         self._cache = {}
         self._bg_cache.clear()
+        self._cloud_cache.clear()
+        self._deco_cache.clear()
 
     # ==========================================
     # PLAYER SPRITE
@@ -490,13 +494,18 @@ class SpriteRenderer:
         shadow = pygame.Rect(x + 1, y + height - 3, width - 2, 3)
         pygame.draw.rect(surface, dark, shadow, border_radius=2)
 
-        # Grass tufts on top
+        # Grass tufts on top. The old code built a brand-new random.Random()
+        # per blade, per platform, per frame (~25 000 seeds per second) and
+        # recomputed the colours inside the loop. Both are hoisted out now.
+        grass_a = lighten_color(color, 1.4)
+        grass_b = lighten_color(color, 1.2)
+        rng = random.Random(int(x) * 31 + int(y))
         for i in range(0, width - 4, 8):
             grass_x = x + i + 2
-            grass_h = random.Random(int(x + i)).randint(2, 5)
-            pygame.draw.line(surface, lighten_color(color, 1.4),
+            grass_h = rng.randint(2, 5)
+            pygame.draw.line(surface, grass_a,
                              (grass_x, y), (grass_x - 1, y - grass_h), 1)
-            pygame.draw.line(surface, lighten_color(color, 1.2),
+            pygame.draw.line(surface, grass_b,
                              (grass_x + 2, y), (grass_x + 3, y - grass_h + 1), 1)
 
     def draw_platform_moving(self, surface, x, y, width, height, theme="day"):
@@ -1404,67 +1413,107 @@ class SpriteRenderer:
         else:
             cloud_color = (255, 255, 255)
 
-        for i in range(num_clouds):
-            cx = (rng.randint(-50, width + 50) + int(self._animation_time * (5 + i * 2))) % (width + 100) - 50
-            cy = (rng.randint(0, height) + int(camera_y * 0.05 * (i + 1))) % height
-            cloud_w = rng.randint(60, 120)
-            cloud_h = rng.randint(20, 40)
-            alpha = rng.randint(40, 80)
+        # The cloud sprites never change — only their position does. Building
+        # six alpha surfaces per frame was pure waste, so sprite + base anchors
+        # are cached together and only the offset is recomputed per frame.
+        cache_key = (theme, width, height)
+        clouds = self._cloud_cache.get(cache_key)
+        if clouds is None:
+            clouds = []
+            for i in range(num_clouds):
+                cloud_w = rng.randint(60, 120)
+                cloud_h = rng.randint(20, 40)
+                alpha = rng.randint(40, 80)
+                cloud_surf = create_surface_with_alpha(cloud_w + 20, cloud_h + 20)
+                for j in range(4):
+                    px = 10 + j * cloud_w // 4
+                    py = 10 + rng.randint(-5, 5)
+                    pw = cloud_w // 3 + rng.randint(-5, 10)
+                    ph = cloud_h // 2 + rng.randint(-3, 5)
+                    pygame.draw.ellipse(cloud_surf, (*cloud_color, alpha),
+                                        (px, py, pw, ph))
+                clouds.append({
+                    "surf": cloud_surf.convert_alpha(),
+                    "base_x": rng.randint(-50, width + 50),
+                    "base_y": rng.randint(0, height),
+                    "drift": 5 + i * 2,
+                    "parallax": 0.05 * (i + 1),
+                })
+            self._cloud_cache[cache_key] = clouds
 
-            cloud_surf = create_surface_with_alpha(cloud_w + 20, cloud_h + 20)
-            # Multiple puffs
-            for j in range(4):
-                px = 10 + j * cloud_w // 4
-                py = 10 + rng.randint(-5, 5)
-                pw = cloud_w // 3 + rng.randint(-5, 10)
-                ph = cloud_h // 2 + rng.randint(-3, 5)
-                pygame.draw.ellipse(cloud_surf, (*cloud_color, alpha),
-                                    (px, py, pw, ph))
-
-            surface.blit(cloud_surf, (cx - 10, cy - 10))
+        for cloud in clouds:
+            cx = (cloud["base_x"] + int(self._animation_time * cloud["drift"])) \
+                % (width + 100) - 50
+            cy = (cloud["base_y"] + int(camera_y * cloud["parallax"])) % height
+            surface.blit(cloud["surf"], (cx - 10, cy - 10))
 
     def _draw_bubbles_bg(self, surface, camera_y, width, height):
         """Draw ocean bubbles in background."""
-        rng = random.Random(77)
-        for i in range(15):
-            bx = rng.randint(0, width)
-            speed = rng.uniform(0.5, 2)
-            by = (rng.randint(0, height * 2) - int(self._animation_time * speed * 30 + camera_y * 0.1)) % (height + 40) - 20
-            size = rng.randint(3, 8)
-            alpha = rng.randint(20, 50)
-            bubble_surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
-            pygame.draw.circle(bubble_surf, (200, 230, 255, alpha),
-                               (size + 2, size + 2), size, 1)
-            surface.blit(bubble_surf, (bx - size - 2, by - size - 2))
+        items = self._deco_cache.get(("ocean", width, height))
+        if items is None:
+            rng = random.Random(77)
+            items = []
+            for i in range(15):
+                bx = rng.randint(0, width)
+                speed = rng.uniform(0.5, 2)
+                base_y = rng.randint(0, height * 2)
+                size = rng.randint(3, 8)
+                alpha = rng.randint(20, 50)
+                surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
+                pygame.draw.circle(surf, (200, 230, 255, alpha),
+                                   (size + 2, size + 2), size, 1)
+                items.append((surf.convert_alpha(), bx, base_y, speed, size))
+            self._deco_cache[("ocean", width, height)] = items
+
+        for surf, bx, base_y, speed, size in items:
+            by = (base_y - int(self._animation_time * speed * 30 + camera_y * 0.1)) \
+                % (height + 40) - 20
+            surface.blit(surf, (bx - size - 2, by - size - 2))
 
     def _draw_candy_bg(self, surface, camera_y, width, height):
         """Draw candy-themed background decorations."""
-        rng = random.Random(55)
-        colors_list = [(255, 100, 150), (150, 100, 255), (100, 255, 200), (255, 255, 100)]
-        for i in range(10):
-            sx = rng.randint(0, width)
-            sy = (rng.randint(0, height * 2) + int(camera_y * 0.08)) % (height + 20) - 10
-            size = rng.randint(4, 10)
-            color = rng.choice(colors_list)
-            alpha = rng.randint(30, 60)
-            candy_surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
-            pygame.draw.circle(candy_surf, (*color, alpha), (size + 2, size + 2), size)
-            surface.blit(candy_surf, (sx - size - 2, sy - size - 2))
+        items = self._deco_cache.get(("candy", width, height))
+        if items is None:
+            rng = random.Random(55)
+            colors_list = [(255, 100, 150), (150, 100, 255), (100, 255, 200), (255, 255, 100)]
+            items = []
+            for i in range(10):
+                sx = rng.randint(0, width)
+                base_y = rng.randint(0, height * 2)
+                size = rng.randint(4, 10)
+                color = rng.choice(colors_list)
+                alpha = rng.randint(30, 60)
+                surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
+                pygame.draw.circle(surf, (*color, alpha), (size + 2, size + 2), size)
+                items.append((surf.convert_alpha(), sx, base_y, size))
+            self._deco_cache[("candy", width, height)] = items
+
+        for surf, sx, base_y, size in items:
+            sy = (base_y + int(camera_y * 0.08)) % (height + 20) - 10
+            surface.blit(surf, (sx - size - 2, sy - size - 2))
 
     def _draw_lava_bg(self, surface, camera_y, width, height):
         """Draw lava-themed background particles."""
-        rng = random.Random(99)
-        for i in range(12):
-            px = rng.randint(0, width)
-            speed = rng.uniform(1, 3)
-            py = (rng.randint(0, height * 2) - int(self._animation_time * speed * 20)) % (height + 30) - 15
-            size = rng.randint(2, 5)
-            r = rng.randint(200, 255)
-            g = rng.randint(50, 150)
-            alpha = rng.randint(60, 120)
-            part_surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
-            pygame.draw.circle(part_surf, (r, g, 0, alpha), (size + 2, size + 2), size)
-            surface.blit(part_surf, (px - size - 2, py - size - 2))
+        items = self._deco_cache.get(("lava", width, height))
+        if items is None:
+            rng = random.Random(99)
+            items = []
+            for i in range(12):
+                px = rng.randint(0, width)
+                speed = rng.uniform(1, 3)
+                base_y = rng.randint(0, height * 2)
+                size = rng.randint(2, 5)
+                r = rng.randint(200, 255)
+                g = rng.randint(50, 150)
+                alpha = rng.randint(60, 120)
+                surf = create_surface_with_alpha(size * 2 + 4, size * 2 + 4)
+                pygame.draw.circle(surf, (r, g, 0, alpha), (size + 2, size + 2), size)
+                items.append((surf.convert_alpha(), px, base_y, speed, size))
+            self._deco_cache[("lava", width, height)] = items
+
+        for surf, px, base_y, speed, size in items:
+            py = (base_y - int(self._animation_time * speed * 20)) % (height + 30) - 15
+            surface.blit(surf, (px - size - 2, py - size - 2))
 
     # ==========================================
     # HELPERS
