@@ -485,8 +485,9 @@ class UI:
         from story_mode import get_chapter
 
         completed = data.get("completed", False)
+        is_custom = data.get("custom", False)
         level_num = data.get("story_level", 1)
-        chapter = get_chapter(level_num)
+        chapter = None if is_custom else get_chapter(level_num)
         progress = data.get("story_progress", 0.0)
         stars = data.get("story_stars", 0)
         unlocked = data.get("story_unlocked")
@@ -511,21 +512,34 @@ class UI:
                      (self.screen_width // 2 - title_surf.get_width() // 2, y_pos))
         y_pos += 44
 
-        chapter_surf = font_manager.get_bold_font(15).render(
-            get_text(chapter["title_key"]), True, (235, 238, 248))
-        surface.blit(chapter_surf,
-                     (self.screen_width // 2 - chapter_surf.get_width() // 2, y_pos))
-        y_pos += 34
+        if is_custom:
+            # Custom levels have no chapter and no star rating: show the level
+            # name (or a generic label for an unsaved editor test run) instead.
+            label = data.get("custom_name") or get_text("menu_custom_levels")
+            chapter_surf = font_manager.get_bold_font(15).render(
+                label, True, (235, 238, 248))
+            surface.blit(chapter_surf,
+                         (self.screen_width // 2 - chapter_surf.get_width() // 2,
+                          y_pos))
+            y_pos += 34
+        else:
+            chapter_surf = font_manager.get_bold_font(15).render(
+                get_text(chapter["title_key"]), True, (235, 238, 248))
+            surface.blit(chapter_surf,
+                         (self.screen_width // 2 - chapter_surf.get_width() // 2,
+                          y_pos))
+            y_pos += 34
 
         # Stars
         if completed:
-            total_stars_w = 3 * 40
-            for i in range(3):
-                sprite_renderer.draw_star_rating(
-                    surface,
-                    self.screen_width // 2 - total_stars_w // 2 + 12 + i * 40,
-                    y_pos, 26, i < stars)
-            y_pos += 42
+            if not is_custom:
+                total_stars_w = 3 * 40
+                for i in range(3):
+                    sprite_renderer.draw_star_rating(
+                        surface,
+                        self.screen_width // 2 - total_stars_w // 2 + 12 + i * 40,
+                        y_pos, 26, i < stars)
+                y_pos += 42
             time_text = f"{get_text('story_time')}: {format_time(elapsed)}"
             time_surf = font_manager.get_mono_font(14).render(time_text, True,
                                                               (215, 220, 235))

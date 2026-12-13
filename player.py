@@ -411,6 +411,7 @@ class Player:
         self.scale_x = 0.75
         self.scale_y = 1.35
         save_manager.add_stat("total_jumps")
+        sound_manager.play("jump")
 
     def super_jump(self):
         """Spring/super jump."""
@@ -419,6 +420,7 @@ class Player:
         self.scale_x = 0.65
         self.scale_y = 1.45
         save_manager.add_stat("total_jumps")
+        sound_manager.play("spring")
 
     def apply_portal(self):
         """Portal platform super warp jump."""
@@ -428,6 +430,8 @@ class Player:
         self.scale_y = 1.6
         self.session_powerups_used.add("portal")
         save_manager.add_nested_stat("powerups_used", "portal")
+        # Same cue as spring pads, as requested — the purple pad should not be silent
+        sound_manager.play("spring")
 
     def apply_jetpack(self):
         """Activate jetpack powerup."""

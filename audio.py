@@ -23,14 +23,15 @@ DEFAULT_VOLUME = 0.32
 
 # event -> (gain, [file names]) ; gain is multiplied by the master volume
 SOUND_GROUPS = {
-    # Soft bounce blip, only used on spring pads and big jumps
-    "jump": (0.30, ["phaseJump1", "phaseJump3", "phaseJump5"]),
+    # Soft bounce blip for normal jumps — deliberately quiet so it never nags
+    "jump": (0.22, ["phaseJump1", "phaseJump3", "phaseJump5"]),
     "spring": (0.42, ["phaserUp5", "phaserUp7", "phaseJump4"]),
     "coin": (0.45, ["highUp", "highDown", "pepSound2"]),
     "powerup": (0.38, ["powerUp3", "powerUp6", "powerUp9", "powerUp11"]),
     "stomp": (0.40, ["spaceTrash1", "spaceTrash3", "spaceTrash5"]),
     "hurt": (0.45, ["phaserDown1", "phaserDown2", "phaserDown3"]),
-    "break": (0.32, ["lowRandom", "spaceTrash2", "spaceTrash4"]),
+    # A wooden board snapping: crisp crackle topped with a short low "collapse"
+    "break": (0.34, ["spaceTrash5", "spaceTrash3", "lowDown"]),
     "shoot": (0.18, ["laser2", "laser4", "laser7"]),
     "click": (0.22, ["tone1"]),
     "achieve": (0.45, ["twoTone1", "threeTone1"]),

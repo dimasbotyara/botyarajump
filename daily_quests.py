@@ -5,6 +5,7 @@ Generates daily quests, tracks progress, and grants coin rewards.
 
 import datetime
 import random
+import time
 from settings import save_manager
 
 
@@ -73,6 +74,7 @@ class DailyQuestManager:
 
     def __init__(self):
         self.quests = []
+        self._last_score_save = 0.0
         self.check_and_load_quests()
 
     def check_and_load_quests(self):
@@ -108,46 +110,75 @@ class DailyQuestManager:
         }
         save_manager.save()
 
+    # NOTE: every on_* callback used to call _save() unconditionally, and
+    # on_score() runs from the game loop at ~60 calls/second. That meant a full
+    # json.dump + fsync + backup copy *every frame* — the real cause of the
+    # 40-50 FPS cap reported on both machines. Now a save only happens when a
+    # quest value actually changes, and the score is throttled.
+    SCORE_SAVE_INTERVAL = 2.0  # seconds between score-driven writes
+
+    def _tick_score_save(self):
+        """Rate-limit persisting score progress."""
+        now = time.time()
+        if now - getattr(self, "_last_score_save", 0.0) >= self.SCORE_SAVE_INTERVAL:
+            self._last_score_save = now
+            self._save()
+
     def on_score(self, score):
         """Update score quests."""
+        changed = False
         for q in self.quests:
             if q["type"] == "score" and not q["completed"]:
-                q["current"] = max(q["current"], score)
+                if score > q["current"]:
+                    q["current"] = score
+                    changed = True
                 if q["current"] >= q["target"]:
                     q["completed"] = True
-        self._save()
+                    changed = True
+        if changed:
+            self._tick_score_save()
 
     def on_coin(self, amount=1):
         """Update coin quests."""
+        changed = False
         for q in self.quests:
             if q["type"] == "coins" and not q["completed"]:
                 q["current"] += amount
+                changed = True
                 if q["current"] >= q["target"]:
                     q["completed"] = True
-        self._save()
+        if changed:
+            self._save()
 
     def on_kill(self, amount=1):
         """Update enemy kill quests."""
+        changed = False
         for q in self.quests:
             if q["type"] == "kills" and not q["completed"]:
                 q["current"] += amount
+                changed = True
                 if q["current"] >= q["target"]:
                     q["completed"] = True
-        self._save()
+        if changed:
+            self._save()
 
     def on_platform(self, ptype):
         """Update platform landing quests."""
+        changed = False
         for q in self.quests:
             if q["type"] == "platforms" and not q["completed"]:
                 q["current"] += 1
+                changed = True
                 if q["current"] >= q["target"]:
                     q["completed"] = True
             elif q["type"] == "special_platforms" and not q["completed"]:
                 if ptype in ("spring", "portal"):
                     q["current"] += 1
+                    changed = True
                     if q["current"] >= q["target"]:
                         q["completed"] = True
-        self._save()
+        if changed:
+            self._save()
 
     def claim_reward(self, quest_index):
         """Claim coins for a completed quest."""

@@ -70,6 +70,10 @@ class Game:
         # Internal drawing surface (fixed size)
         self.screen = pygame.Surface((self.virtual_w, self.virtual_h)).convert()
 
+        # Reusable target for window scaling (never allocated per frame)
+        self._scaled_buffer = None
+        self._scaled_size = None
+
         sound_manager.init(save_manager.get_sound_volume() / 100.0)
 
         self.clock = pygame.time.Clock()
@@ -177,6 +181,8 @@ class Game:
         if fullscreen is not None:
             self._fullscreen = bool(fullscreen)
         self.window_w, self.window_h = self._window_size()
+        self._scaled_buffer = None
+        self._scaled_size = None
         try:
             self.window = pygame.display.set_mode(
                 (self.window_w, self.window_h), self._window_flags())
@@ -203,6 +209,14 @@ class Game:
         self.story_level_data = None
         self.custom_level_data = None
         self.custom_level_info = None
+
+        # Endless modes have no finish line. Without this reset the previous
+        # custom/story level would keep firing its completion check here.
+        self.level_has_finish = False
+        self.story_finish_y = 0
+        self.story_progress = 0.0
+        self.story_max_progress = 0.0
+        self.story_elapsed = 0.0
 
         # Reset mode parameters
         self.lava_y = self.screen_height
@@ -390,7 +404,19 @@ class Game:
         self.particles.reset()
         self.achievement_manager.reset_session()
 
-        self.story_finish_y = level_data.get("finish_y", 0) * grid_size
+        # World Y grows downward from the start, so finish_y is normally
+        # negative (the flag sits above the spawn) — test for presence, not sign.
+        finish_y_raw = level_data.get("finish_y", 0) or 0
+        if not finish_y_raw:
+            # Older/custom exports may only carry the finish marker
+            finish_marker = level_data.get("finish") or {}
+            finish_y_raw = finish_marker.get("y", 0) or 0
+        self.story_finish_y = finish_y_raw * grid_size
+        # Custom levels are *not* endless: any level that declares a finish line
+        # is a closed course, so platform generation must stop at the flag.
+        self.level_has_finish = bool(finish_y_raw)
+        if self.level_has_finish:
+            self.platform_manager.set_ceiling(self.story_finish_y)
         save_manager.add_stat("total_games")
 
     # Gravity Chaos presets: gravity_mode -> (gravity_scale, speed_scale)
@@ -644,13 +670,17 @@ class Game:
             self.player.alive = False
             self._on_player_death()
 
-        if self.state == GameState.STORY_PLAYING and self.player.alive:
+        in_level = self.state in (GameState.PLAYING, GameState.STORY_PLAYING)
+        if in_level and self.player.alive and getattr(self, "level_has_finish", False):
             self.story_elapsed += dt
             self._update_story_progress()
-            # Reaching the flag platform completes the chapter (the progress
+            # Reaching the flag platform completes the level (the progress
             # check guards against the old instantly-triggering finish line)
             if self.player.y <= self.story_finish_y + 6 and self.story_progress >= 0.95:
-                self._on_story_level_complete()
+                if self.state == GameState.STORY_PLAYING:
+                    self._on_story_level_complete()
+                else:
+                    self._on_custom_level_complete()
 
         if self.session_playtime - self._last_ach_check >= 5.0:
             self._last_ach_check = self.session_playtime
@@ -732,8 +762,8 @@ class Game:
         })
 
     def _update_story_progress(self):
-        """Recompute the climb progress (0..1) for the current chapter."""
-        if not self.story_level:
+        """Recompute the climb progress (0..1) for the current level."""
+        if not getattr(self, "level_has_finish", False):
             return
         total = self.story_start_y - self.story_finish_y
         if total <= 0:
@@ -772,6 +802,59 @@ class Game:
             "story_progress": 1.0,
             "story_time": self.story_elapsed,
             "story_unlocked": newly_unlocked,
+        }
+
+        sound_manager.play("complete")
+
+        self.state = GameState.GAME_OVER
+        self.ui.state = UIState.STORY_COMPLETE
+
+        save_manager.save()
+
+    def _on_custom_level_complete(self):
+        """Handle a custom level reached its finish line.
+
+        Custom levels have no chapter number, so they must NOT go through
+        calculate_stars()/get_chapter() (those assume a story level 1..5).
+        Completion is tracked by the level file path instead.
+        """
+        self._update_story_progress()
+
+        info = self.custom_level_info or {}
+        level_name = info.get("name") or ""
+        filepath = info.get("filepath")
+
+        self.achievement_manager.check_all(self.score)
+
+        score_coins = self.score // 50
+        save_manager.earn_coins(score_coins, persist=False)
+
+        # Mark the level as beaten (persisted with the save on exit/game over)
+        if filepath:
+            beaten = save_manager.data.setdefault("custom_levels_beaten", {})
+            previous = beaten.get(filepath) or {}
+            best_time = previous.get("best_time")
+            if best_time is None or self.story_elapsed < best_time:
+                best_time = self.story_elapsed
+            beaten[filepath] = {
+                "name": level_name,
+                "best_time": best_time,
+                "times_beaten": int(previous.get("times_beaten", 0)) + 1,
+            }
+
+        self.ui.game_over_data = {
+            "score": self.score,
+            "high_score": save_manager.high_score,
+            "coins_earned": self.coins_this_game + score_coins,
+            "is_new_record": False,
+            "story": True,
+            "completed": True,
+            "custom": True,
+            "custom_name": level_name,
+            "story_stars": 0,
+            "story_progress": 1.0,
+            "story_time": self.story_elapsed,
+            "story_unlocked": None,
         }
 
         sound_manager.play("complete")
@@ -1098,8 +1181,23 @@ class Game:
         offset_x = (self.window_w - scaled_w) // 2
         offset_y = (self.window_h - scaled_h) // 2
 
-        scaled_surface = pygame.transform.smoothscale(self.screen, (scaled_w, scaled_h))
-        self.window.blit(scaled_surface, (offset_x, offset_y))
+        if scaled_w == self.virtual_w and scaled_h == self.virtual_h:
+            # 1:1 window: skip the resize entirely
+            self.window.blit(self.screen, (offset_x, offset_y))
+        else:
+            if self._scaled_size != (scaled_w, scaled_h):
+                self._scaled_buffer = pygame.Surface((scaled_w, scaled_h)).convert()
+                self._scaled_size = (scaled_w, scaled_h)
+
+            if scaled_w % self.virtual_w == 0 and scaled_h % self.virtual_h == 0:
+                # Integer upscale (e.g. 2x, 3x): plain scale is several times
+                # cheaper than smoothscale and looks the same for pixel art.
+                pygame.transform.scale(self.screen, (scaled_w, scaled_h),
+                                       self._scaled_buffer)
+            else:
+                pygame.transform.smoothscale(self.screen, (scaled_w, scaled_h),
+                                             self._scaled_buffer)
+            self.window.blit(self._scaled_buffer, (offset_x, offset_y))
 
         pygame.display.flip()
 
@@ -1182,18 +1280,20 @@ class Game:
         if self.booster_manager.has_any_booster():
             self._draw_booster_hud()
 
-        if self.state == GameState.STORY_PLAYING:
+        # Progress bar + finish flag for every finite level (story *and* custom)
+        if getattr(self, "level_has_finish", False):
             self._draw_story_progress()
             if self.story_finish_y:
                 self._draw_finish_line()
 
     def _draw_story_progress(self):
-        """Chapter name + progress bar shown at the top during story mode."""
-        from localization import get_text
-        from story_mode import get_chapter
-
-        chapter = get_chapter(self.story_level or 1)
-        title = get_text(chapter["title_key"])
+        """Level name + progress bar at the top of every finite level."""
+        if self.story_level:
+            from story_mode import get_chapter
+            title = get_text(get_chapter(self.story_level)["title_key"])
+        else:
+            info = getattr(self, "custom_level_info", None) or {}
+            title = info.get("name") or get_text("menu_custom_levels")
         percent = int(round(self.story_progress * 100))
 
         panel_w = 200
@@ -1231,10 +1331,12 @@ class Game:
             pygame.draw.rect(self.screen, color, (bar_x, bar_y, fill_w, bar_h),
                              border_radius=3)
 
-        # Half-way marker: the threshold that unlocks the next chapter
-        marker_x = bar_x + int(bar_w * 0.5)
-        pygame.draw.line(self.screen, (235, 235, 245),
-                         (marker_x, bar_y - 1), (marker_x, bar_y + bar_h + 1))
+        # Half-way marker: the threshold that unlocks the next chapter.
+        # Custom levels unlock nothing, so the marker would only confuse.
+        if self.story_level:
+            marker_x = bar_x + int(bar_w * 0.5)
+            pygame.draw.line(self.screen, (235, 235, 245),
+                             (marker_x, bar_y - 1), (marker_x, bar_y + bar_h + 1))
 
     def _draw_booster_hud(self):
         """Draw booster slots at bottom of screen."""
