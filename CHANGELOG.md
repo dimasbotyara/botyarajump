@@ -4,7 +4,7 @@ All notable changes to **botyarajump** are listed here.
 The version is kept in `credits.py` (`__version__`) and shown in the bottom-right
 corner of the main menu.
 
-## [1.2.0] — 2026-12-13
+## [1.1.1] — 2026-12-14
 
 ### Performance (the real cause of the 40-50 FPS cap)
 - **Daily quests were writing the save file on every frame.** `on_score()` runs from the
