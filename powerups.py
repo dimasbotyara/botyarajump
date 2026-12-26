@@ -166,6 +166,9 @@ class PowerupManager:
 
         # Some modes (Hardcore) disable powerups entirely.
         self.enabled = True
+        # Endless levels spawn powerups procedurally; authored levels
+        # (story / custom / editor test) contain exactly the placed ones.
+        self.procedural_spawning = True
 
         # Spawn chances per type
         self.spawn_chances = {
@@ -180,6 +183,7 @@ class PowerupManager:
         """Reset for new game."""
         self.powerups.clear()
         self.highest_spawn_y = self.screen_height
+        self.procedural_spawning = True
 
     def update(self, dt, player, camera):
         """Update all powerups."""
@@ -214,7 +218,7 @@ class PowerupManager:
 
     def _try_spawn(self, camera):
         """Try to spawn new powerups."""
-        if not self.enabled:
+        if not self.enabled or not self.procedural_spawning:
             return
 
         visible_top, _ = camera.get_visible_range()
@@ -237,6 +241,8 @@ class PowerupManager:
 
     def load_from_level_data(self, level_data):
         """Load powerups from level JSON data."""
+        # Authored level: use exactly the placed powerups (see CoinManager).
+        self.procedural_spawning = False
         self.powerups.clear()
         grid_size = level_data.get("grid_size", 32)
 
@@ -248,3 +254,6 @@ class PowerupManager:
             if ptype in Powerup.ALL_TYPES:
                 powerup = Powerup(x, y, ptype)
                 self.powerups.append(powerup)
+
+        if self.powerups:
+            self.highest_spawn_y = min(p.base_y for p in self.powerups)

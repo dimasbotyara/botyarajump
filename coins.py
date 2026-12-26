@@ -129,6 +129,9 @@ class CoinManager:
         self.coins = []
         self.highest_spawn_y = screen_height
         self.spawn_interval = 80  # Pixels between spawn checks
+        # Endless levels spawn coins procedurally; authored levels (story /
+        # custom / editor test) contain exactly the coins placed in the data.
+        self.procedural_spawning = True
 
         # Coin counter HUD position (set by game/UI)
         self.hud_x = screen_width - 60
@@ -145,10 +148,13 @@ class CoinManager:
         """Reset for new game."""
         self.coins.clear()
         self.highest_spawn_y = self.screen_height
+        self.procedural_spawning = True
         self._update_difficulty()
 
-    def update(self, dt, player, camera):
-        """Update all coins."""
+    def update(self, dt, player, camera, platforms=None):
+        """Update all coins. ``platforms`` (optional) makes procedural coins
+        appear just above a platform, on the arc the player jumps through,
+        instead of at a random spot that is usually unreachable."""
         for coin in self.coins:
             if coin.alive:
                 coin.update(dt, player)
@@ -169,7 +175,7 @@ class CoinManager:
         ]
 
         # Spawn new
-        self._try_spawn(camera)
+        self._try_spawn(camera, platforms)
 
     def _apply_magnet(self, player):
         """Apply magnet attraction to nearby coins."""
@@ -214,16 +220,53 @@ class CoinManager:
 
         return collected_total
 
-    def _try_spawn(self, camera):
+    @staticmethod
+    def _platform_near(y, platforms, tolerance=100):
+        """Alive platform closest to ``y`` (within ``tolerance``), or None."""
+        best = None
+        best_dist = tolerance
+        for platform in platforms or []:
+            if not getattr(platform, "alive", True):
+                continue
+            dist = abs(platform.y - y)
+            if dist <= best_dist:
+                best = platform
+                best_dist = dist
+        return best
+
+    def _try_spawn(self, camera, platforms=None):
         """Try to spawn new coins."""
+        if not self.procedural_spawning:
+            return
+
         visible_top, _ = camera.get_visible_range()
 
-        while self.highest_spawn_y > visible_top - 500:
-            self.highest_spawn_y -= self.spawn_interval
+        while self.highest_spawn_y > visible_top - 400:
+            next_y = self.highest_spawn_y - self.spawn_interval
+            platform = None
+            if platforms is not None:
+                platform = self._platform_near(next_y, platforms)
+                if platform is None:
+                    # Platforms are generated ~300 px ahead of the view while
+                    # coins look 400 px ahead, so the topmost strip may have
+                    # no platform yet. Wait for them instead of spending the
+                    # spawn step on a coin floating at a random unreachable x.
+                    break
+            self.highest_spawn_y = next_y
 
             if random.random() < self.spawn_chance:
-                x = random.randint(15, self.screen_width - 30)
-                coin = Coin(x, self.highest_spawn_y)
+                if platform is not None:
+                    # Just above the platform: the player collects it on the
+                    # way up from the bounce (or while falling back to it).
+                    max_x = max(10, self.screen_width - 30)
+                    x = random.randint(
+                        int(platform.x),
+                        int(max(10, min(max_x, platform.x + platform.width - 14))))
+                    y = platform.y - 36
+                else:
+                    x = random.randint(15, self.screen_width - 30)
+                    y = self.highest_spawn_y
+                coin = Coin(x, y)
                 self.coins.append(coin)
 
                 # Sometimes spawn a cluster of coins
@@ -231,7 +274,7 @@ class CoinManager:
                     num_extra = random.randint(1, 3)
                     for i in range(num_extra):
                         cx = x + random.randint(-30, 30)
-                        cy = self.highest_spawn_y + random.randint(-20, 20)
+                        cy = y + random.randint(-20, 20)
                         cx = max(10, min(self.screen_width - 20, cx))
                         extra_coin = Coin(cx, cy)
                         self.coins.append(extra_coin)
@@ -253,6 +296,9 @@ class CoinManager:
 
     def load_from_level_data(self, level_data):
         """Load coins from level JSON data."""
+        # An authored level has exactly the coins placed in it — the endless
+        # procedural spawner must not add more (or any past the finish line).
+        self.procedural_spawning = False
         self.coins.clear()
         grid_size = level_data.get("grid_size", 32)
 

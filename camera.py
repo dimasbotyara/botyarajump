@@ -37,8 +37,13 @@ class Camera:
         self._shake_offset_x = 0
         self._shake_offset_y = 0
 
-        # Highest point reached (for score)
-        self.highest_y = 0
+        # Highest point reached (for score) and where the climb started.
+        # The origin matters for levels that begin deep in the world
+        # (editor/custom levels start around y=6300): measuring the height
+        # from a fixed y=800 made the height score stay 0 for the whole
+        # level until the player climbed above y=800.
+        self.origin_y = screen_height
+        self.highest_y = screen_height
 
         # Death line - Y position below which player dies
         # In world coordinates
@@ -48,7 +53,8 @@ class Camera:
         """Reset camera for new game."""
         self.y_offset = 0
         self._target_y = 0
-        self.highest_y = 0
+        self.origin_y = self.screen_height
+        self.highest_y = self.screen_height
         self._shake_amount = 0
         self._shake_timer = 0
         self._shake_duration = 0.3
@@ -64,6 +70,7 @@ class Camera:
         """
         self.y_offset = max(0, world_y - self.screen_height * 0.72)
         self._target_y = self.y_offset
+        self.origin_y = world_y
         self.highest_y = world_y
         self.death_line_world_y = self.y_offset + self.screen_height + 50
 
@@ -96,7 +103,7 @@ class Camera:
         self.death_line_world_y = self.y_offset + self.screen_height + 50
 
         # Track highest point
-        if player_world_y < self.highest_y or self.highest_y == 0:
+        if player_world_y < self.highest_y:
             self.highest_y = player_world_y
 
         # Update shake
@@ -156,13 +163,13 @@ class Camera:
         bottom_y = self.y_offset + self.screen_height + margin
         return top_y, bottom_y
 
+    def get_height_climbed(self):
+        """Pixels climbed from the starting position (lower Y = higher up)."""
+        return max(0.0, self.origin_y - self.highest_y)
+
     def get_score_from_height(self):
         """Calculate score based on highest point reached."""
-        # Starting Y is at screen_height (bottom), going up means lower Y
-        # Score = how far up from starting position
-        initial_y = self.screen_height
-        height_climbed = initial_y - self.highest_y
-        return max(0, int(height_climbed / 10))
+        return int(self.get_height_climbed() / 10)
 
     def set_position(self, y_offset):
         """Directly set camera position (for level editor, story mode)."""

@@ -80,9 +80,16 @@ PLATFORM_HEIGHT = 15
 PLATFORM_COUNT_BASE = 8
 
 # Difficulty multipliers
+# NOTE on spawn chances: they are rolled once per spawn-check step
+# (coins every 80 px of climb, enemies every 100 px), roughly once per
+# platform. The old values (coins 0.07-0.15, enemies 0.03-0.10) meant about
+# one coin per 1000 px and one enemy per 1700+ px on Normal — coins and
+# monsters were so rare that the "collect 30 coins" daily quest was almost
+# impossible and most screens had nothing on them. The values below target
+# roughly 3-5 coin spawns (plus clusters) and 1-2 enemies per 1000 px.
 DIFFICULTY_SETTINGS = {
     "easy": {
-        "enemy_spawn_chance": 0.03,
+        "enemy_spawn_chance": 0.08,
         "breakable_chance": 0.08,
         "disappearing_chance": 0.03,
         "moving_chance": 0.1,
@@ -91,13 +98,13 @@ DIFFICULTY_SETTINGS = {
         "sand_chance": 0.04,
         "conveyor_chance": 0.05,
         "portal_chance": 0.04,
-        "coin_spawn_chance": 0.15,
+        "coin_spawn_chance": 0.40,
         "enemy_speed_mult": 0.7,
         "platform_gap_mult": 0.85,
         "score_mult": 0.8
     },
     "normal": {
-        "enemy_spawn_chance": 0.06,
+        "enemy_spawn_chance": 0.16,
         "breakable_chance": 0.12,
         "disappearing_chance": 0.06,
         "moving_chance": 0.15,
@@ -106,13 +113,13 @@ DIFFICULTY_SETTINGS = {
         "sand_chance": 0.07,
         "conveyor_chance": 0.08,
         "portal_chance": 0.03,
-        "coin_spawn_chance": 0.1,
+        "coin_spawn_chance": 0.32,
         "enemy_speed_mult": 1.0,
         "platform_gap_mult": 1.0,
         "score_mult": 1.0
     },
     "hard": {
-        "enemy_spawn_chance": 0.1,
+        "enemy_spawn_chance": 0.24,
         "breakable_chance": 0.18,
         "disappearing_chance": 0.1,
         "moving_chance": 0.2,
@@ -121,7 +128,7 @@ DIFFICULTY_SETTINGS = {
         "sand_chance": 0.12,
         "conveyor_chance": 0.10,
         "portal_chance": 0.02,
-        "coin_spawn_chance": 0.07,
+        "coin_spawn_chance": 0.24,
         "enemy_speed_mult": 1.4,
         "platform_gap_mult": 1.2,
         "score_mult": 1.5

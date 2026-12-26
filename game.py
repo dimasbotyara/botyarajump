@@ -108,8 +108,12 @@ class Game:
         self.custom_level_info = None
         self.current_mode = "classic"
 
-        # Score and game session
+        # Score and game session. The total is height points plus kill
+        # bonuses (_bonus_score); keeping them separate stops the height
+        # part from silently eating bonuses every time it overtakes them.
         self.score = 0
+        self._height_score = 0
+        self._bonus_score = 0
         self.coins_this_game = 0
         self.game_start_time = 0
         self.session_playtime = 0
@@ -201,6 +205,8 @@ class Game:
         self.state = GameState.PLAYING
         self.ui.state = UIState.PLAYING
         self.score = 0
+        self._height_score = 0
+        self._bonus_score = 0
         self.coins_this_game = 0
         self.game_start_time = time.time()
         self.session_playtime = 0
@@ -245,7 +251,7 @@ class Game:
         if mode_id == "boss":
             # Boss Mayhem: denser UFO/cloud spawns (applied after the reset,
             # which would otherwise overwrite it with the difficulty value).
-            self.enemy_manager.spawn_chance = 0.18
+            self.enemy_manager.spawn_chance = 0.34
 
         self.powerup_manager.reset()
         # Hardcore: no powerups at all
@@ -355,6 +361,8 @@ class Game:
     def _load_level(self, level_data):
         """Load a level from JSON data."""
         self.score = 0
+        self._height_score = 0
+        self._bonus_score = 0
         self.coins_this_game = 0
         self.game_start_time = time.time()
         self.session_playtime = 0
@@ -375,10 +383,11 @@ class Game:
         self.player.reset(start_x, start_y)
         self.player.screen_width = self.screen_width
 
-        # Levels may start far below the first screen (the editor builds from
-        # the bottom of a tall grid), so line the camera up with the spawn.
-        if start_y > self.screen_height * 0.8:
-            self.camera.jump_to(start_y)
+        # Line the camera up with the spawn (and record it as the origin for
+        # height scoring — deep editor levels start around y=6300, far below
+        # the fixed endless-mode origin). Harmless for shallow levels:
+        # jump_to clamps the offset at 0.
+        self.camera.jump_to(start_y)
 
         # Story progress tracking (percent of the climb)
         self.story_start_y = self.player.y
@@ -490,6 +499,7 @@ class Game:
             enemy.score_value
         )
         self.score += actual_score
+        self._bonus_score = getattr(self, "_bonus_score", 0) + actual_score
 
         save_manager.add_stat("total_kills")
         save_manager.add_nested_stat("enemies_killed_by_type", enemy.enemy_type)
@@ -572,7 +582,8 @@ class Game:
                 if p.alive:
                     p.update(dt)
 
-        self.enemy_manager.update(dt, self.player, self.camera)
+        self.enemy_manager.update(dt, self.player, self.camera,
+                                  self.platform_manager.platforms)
 
         if self.player.alive and self.player.is_falling():
             stomped = self.enemy_manager.check_stomp_collision(self.player)
@@ -599,7 +610,8 @@ class Game:
                     self.camera.shake(4, 0.2)
 
         self.powerup_manager.update(dt, self.player, self.camera)
-        self.coin_manager.update(dt, self.player, self.camera)
+        self.coin_manager.update(dt, self.player, self.camera,
+                                 self.platform_manager.platforms)
         self.booster_manager.update(dt)
         self.combo.update(dt)
         self.particles.update(dt)
@@ -617,7 +629,9 @@ class Game:
 
         height_score = self.camera.get_score_from_height()
         diff = save_manager.get_difficulty_settings()
-        self.score = max(self.score, int(height_score * diff["score_mult"]))
+        self._height_score = max(getattr(self, "_height_score", 0),
+                                  int(height_score * diff["score_mult"]))
+        self.score = self._height_score + getattr(self, "_bonus_score", 0)
 
         new_coins = self.player.session_coins - self.coins_this_game
         if new_coins > 0:
@@ -710,7 +724,8 @@ class Game:
             save_manager.high_score = self.score
             sound_manager.play("record")
 
-        save_manager.set_stat_max("max_height_reached", abs(int(self.camera.highest_y)))
+        save_manager.set_stat_max("max_height_reached",
+                                  int(self.camera.get_height_climbed()))
         save_manager.set_stat_max("highest_combo", self.combo.max_combo_this_game)
 
         score_coins = self.score // 100
@@ -1053,6 +1068,11 @@ class Game:
         elif action == "restart":
             if self.story_level:
                 self.start_story_level(self.story_level)
+            elif self.custom_level_info:
+                # Restarting a custom/editor level from pause used to fall
+                # through to start_new_game("custom") — an endless game that
+                # silently abandoned the level (same fix as game-over retry).
+                self._restart_custom_level()
             else:
                 self.start_new_game(getattr(self, "current_mode", "classic"))
         elif action == "menu":

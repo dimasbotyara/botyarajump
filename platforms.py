@@ -110,8 +110,9 @@ class MovingPlatform(Platform):
             self.direction = -1
 
     def on_land(self, player):
+        # super().on_land() already counts the landing; counting it again
+        # here made every moving-platform landing worth two in the stats.
         super().on_land(player)
-        save_manager.add_stat("total_platforms_landed")
         return player.jump()
 
     def _draw_specific(self, surface, x, y, renderer, theme):

@@ -4,6 +4,59 @@ All notable changes to **botyarajump** are listed here.
 The version is kept in `credits.py` (`__version__`) and shown in the bottom-right
 corner of the main menu.
 
+## [Unreleased]
+
+### Spawning (coins and monsters felt far too rare)
+- Spawn chances were rolled once per ~platform (coins every 80 px, enemies every
+  100 px) with probabilities of 0.07–0.15 / 0.03–0.10 — about one coin per 1000 px
+  and one enemy per 1700+ px on Normal, most of them at random spots the player
+  could never reach anyway. Chances are now 0.24–0.40 (coins) and 0.08–0.24
+  (enemies), Boss Mayhem 0.34: roughly 7 coins and 1.3 enemies per 1000 px.
+- Placement is platform-aware now: coins float just above a platform (on the
+  bounce arc that collects them) and slug/snake enemies stand **on** a platform
+  instead of patrolling in mid-air at a random x. Flying enemies hover above
+  the path. The spawners wait for the platform frontier instead of spending a
+  spawn step where no platform exists yet.
+- Authored levels (story / custom / editor test) no longer leak procedural
+  spawns: the endless spawners used to add random monsters, coins and powerups
+  on top of the placed content — chapter 1 (designed enemy-free) gained random
+  enemies from y=800 down, and a custom level with no placed content filled up
+  anyway. Finite levels now contain exactly what was placed.
+
+### Bug fixes
+- Height score in deep custom/editor levels stayed 0 for the whole level: it
+  was measured from a fixed y=800 instead of the level's start (~6300). The
+  camera now tracks its origin (`get_height_climbed()`), and the
+  `max_height_reached` statistic uses the same value.
+- Kill bonuses were silently eaten: the score was `max(score, height)`, so the
+  height part absorbed combo points as soon as it overtook them. Height and
+  bonus points are tracked separately now.
+- Pause → Restart in a custom/editor level silently started an endless game
+  (`start_new_game("custom")`) instead of restarting the level.
+- Stomping: the check used a plain overlap test, so at terminal velocity or on
+  a lag-spike frame the feet could step over the thin stomp band (and a
+  surviving multi-HP enemy then damaged the player for the bounce it just
+  gave). The stomp test is swept now, and enemies stomped this frame are
+  excluded from the damage check.
+- Moving platforms double-counted every landing in the statistics.
+- Story generator (level files regenerated, `LEVEL_VERSION` 4): ground enemies
+  were placed 80 px above their platform (floating slugs/snakes, also on
+  moving platforms they cannot follow) and moving
+  platforms had `range` 3–4 *pixels* (they barely moved; now 96–128 px).
+- Frame-rate-dependent wobbles (ghost/red-ball drift, UFO bob) are dt-scaled.
+- Localization: duplicate `settings_sound` / `settings_resolution` keys (the
+  first "Window size" entry was dead).
+- Controls: pressing ESC while rebinding a key *bound* ESC instead of
+  cancelling; "Reset to defaults" in Settings now applies the restored
+  window resolution immediately, not only after a restart.
+- Shop: buying an item claimed "Equipped" without equipping it (new
+  "Purchased! Click again to equip" message), and a free booster would have
+  been equipped as the player's *skin*.
+- Level editor: importing a pixel-format level (e.g. a story chapter,
+  `grid_size: 1`) placed objects at pixel coordinates as grid cells and
+  exploded them further on export; such levels are now converted to grid
+  coordinates (editor-format levels pass through unchanged).
+
 ## [1.2.0] — 2026-12-13
 
 ### Performance (the real cause of the 40-50 FPS cap)

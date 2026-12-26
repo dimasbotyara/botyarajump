@@ -607,42 +607,83 @@ class LevelEditor:
         }
 
     def _import_level_data(self, data):
-        """Import level from JSON data."""
+        """Import level from JSON data.
+
+        Editor exports use grid coordinates (grid_size == 32) and pass
+        through unchanged. Pixel-format levels (e.g. story chapters,
+        grid_size == 1, absolute world Y that goes negative towards the
+        finish) are converted into grid cells; coordinates are shifted so
+        the topmost object lands on row 0. Without the conversion such a
+        level imported with pixel values as grid cells — objects hundreds
+        of cells off-grid, and exporting multiplied them by 32 again.
+        """
         self.objects.clear()
         self.selected_object = None
         self.level_name = data.get("name", "Imported Level")
 
+        data_grid = data.get("grid_size", self.grid_size) or self.grid_size
+        scale = data_grid / self.grid_size
+        pixel_format = scale != 1.0
+
+        def gx_of(value):
+            return max(0, int(round(value * scale)))
+
+        if pixel_format:
+            all_y = [item.get("y", 0)
+                     for key in ("platforms", "enemies", "coins", "powerups")
+                     for item in data.get(key, [])]
+            y_offset = min(all_y) if all_y else 0
+        else:
+            y_offset = 0
+
+        def gy_of(value):
+            return max(0, int(round((value - y_offset) * scale)))
+
+        def scaled_props(props):
+            # Widths/ranges are stored in the source level's units too.
+            for key in ("width", "range"):
+                if key in props:
+                    props[key] = max(1, int(round(props[key] * scale)))
+            return props
+
         for p in data.get("platforms", []):
             tool = f"platform_{p.get('type', 'normal')}"
-            gx = p.get("x", 0)
-            gy = p.get("y", 0)
-            props = {k: v for k, v in p.items() if k not in ("type", "x", "y")}
-            self.objects.append(PlacedObject(tool, gx, gy, **props))
+            props = scaled_props(
+                {k: v for k, v in p.items() if k not in ("type", "x", "y")})
+            self.objects.append(PlacedObject(
+                tool, gx_of(p.get("x", 0)), gy_of(p.get("y", 0)), **props))
 
         for e in data.get("enemies", []):
             tool = f"enemy_{e.get('type', 'slug')}"
-            gx = e.get("x", 0)
-            gy = e.get("y", 0)
-            props = {k: v for k, v in e.items() if k not in ("type", "x", "y")}
-            self.objects.append(PlacedObject(tool, gx, gy, **props))
+            props = scaled_props(
+                {k: v for k, v in e.items() if k not in ("type", "x", "y")})
+            self.objects.append(PlacedObject(
+                tool, gx_of(e.get("x", 0)), gy_of(e.get("y", 0)), **props))
 
         for c in data.get("coins", []):
-            gx = c.get("x", 0)
-            gy = c.get("y", 0)
-            self.objects.append(PlacedObject("coin", gx, gy))
+            self.objects.append(PlacedObject(
+                "coin", gx_of(c.get("x", 0)), gy_of(c.get("y", 0))))
 
         for pw in data.get("powerups", []):
             tool = f"powerup_{pw.get('type', 'shield')}"
-            gx = pw.get("x", 0)
-            gy = pw.get("y", 0)
-            self.objects.append(PlacedObject(tool, gx, gy))
+            self.objects.append(PlacedObject(
+                tool, gx_of(pw.get("x", 0)), gy_of(pw.get("y", 0))))
 
         start = data.get("start", {})
-        self.start_pos = (start.get("x", self.grid_width // 2),
-                          start.get("y", self.grid_height - 3))
+        if pixel_format and "x" in start and "y" in start:
+            self.start_pos = (gx_of(start.get("x", 0)), gy_of(start.get("y", 0)))
+        else:
+            self.start_pos = (start.get("x", self.grid_width // 2),
+                              start.get("y", self.grid_height - 3))
         finish = data.get("finish", {})
-        self.finish_pos = (finish.get("x", self.grid_width // 2),
-                           finish.get("y", data.get("finish_y", 5)))
+        if pixel_format and "x" in finish and "y" in finish:
+            self.finish_pos = (gx_of(finish.get("x", 0)), gy_of(finish.get("y", 0)))
+        elif pixel_format and "y" in finish:
+            self.finish_pos = (gx_of(finish.get("x", self.grid_width // 2 * self.grid_size)),
+                               gy_of(finish.get("y", 0)))
+        else:
+            self.finish_pos = (finish.get("x", self.grid_width // 2),
+                               finish.get("y", data.get("finish_y", 5)))
 
         # Scroll to start position
         self.target_scroll_y = max(0, self.start_pos[1] * self.grid_size - self.screen_height // 2)
