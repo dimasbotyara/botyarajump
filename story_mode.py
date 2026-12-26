@@ -13,7 +13,7 @@ import os
 from settings import save_manager, STORY_LEVELS_DIR, DEFAULT_WIDTH, DEFAULT_HEIGHT
 
 # Bump when the generated level layout changes so old files are replaced
-LEVEL_VERSION = 2
+LEVEL_VERSION = 4
 
 # Average climbing speed in pixels per second. Used to size levels so that the
 # target duration is realistic (measured with an average player's bounce rate).
@@ -263,7 +263,10 @@ def _build_level(level_num):
             "width": platform_width,
         }
         if platform_type == "moving":
-            platform["range"] = rng.choice([3, 4])
+            # Story levels use grid_size=1 (pixel coordinates) and the loader
+            # multiplies "range" by grid_size, so this must be pixels — the
+            # old 3-4 meant moving platforms in chapters barely moved at all.
+            platform["range"] = rng.choice([96, 128])
             platform["speed"] = round(rng.uniform(1.6, 2.6), 1)
         platforms.append(platform)
 
@@ -276,12 +279,33 @@ def _build_level(level_num):
                 "y": int(round(y - 46)),
             })
 
-        # Enemies patrol above the path
+        # Enemies: ground types stand ON their platform (the old code put
+        # every enemy 80 px above it, so slugs/snakes patrolled in mid-air);
+        # flying types hover above the path.
         if chapter["enemies"] and index > 4 and index % chapter["enemy_every"] == 0:
+            enemy_type = rng.choice(chapter["enemy_types"])
+            if enemy_type in ("slug", "snake") and platform_type == "moving":
+                # Ground enemies don't follow moving platforms — they'd be
+                # left floating in mid-air. Use the next flying type instead
+                # (no rng call: keeps the rest of the layout unchanged).
+                types = chapter["enemy_types"]
+                idx = types.index(enemy_type)
+                for step in range(1, len(types) + 1):
+                    candidate = types[(idx + step) % len(types)]
+                    if candidate not in ("slug", "snake"):
+                        enemy_type = candidate
+                        break
+            if enemy_type == "slug":
+                ex, ey = x + platform_width / 2 - 15, y - 20
+            elif enemy_type == "snake":
+                # Snake patrols from start_x across the platform width.
+                ex, ey = x, y - 15
+            else:
+                ex, ey = x + platform_width / 2 - 20, y - 80
             enemies.append({
-                "type": rng.choice(chapter["enemy_types"]),
-                "x": int(round(x + platform_width / 2 - 20)),
-                "y": int(round(y - 80)),
+                "type": enemy_type,
+                "x": int(round(ex)),
+                "y": int(round(ey)),
             })
 
         # Powerups

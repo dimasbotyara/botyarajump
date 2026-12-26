@@ -184,14 +184,6 @@ TEXTS = {
         "en": "Controls",
         "ru": "Управление"
     },
-    "settings_sound": {
-        "en": "Sound volume",
-        "ru": "Громкость звука"
-    },
-    "settings_resolution": {
-        "en": "Window size",
-        "ru": "Размер окна"
-    },
     "settings_fullscreen": {
         "en": "Fullscreen",
         "ru": "Полный экран"
@@ -379,6 +371,10 @@ TEXTS = {
     "shop_equipped": {
         "en": "Equipped",
         "ru": "Надето"
+    },
+    "shop_purchased": {
+        "en": "Purchased! Click again to equip",
+        "ru": "Куплено! Нажмите ещё раз, чтобы надеть"
     },
     "shop_owned": {
         "en": "Owned",

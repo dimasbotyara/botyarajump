@@ -904,6 +904,10 @@ class UI:
                 defaults = get_default_save_data()
                 save_manager.data["settings"] = defaults["settings"]
                 save_manager.save()
+                # Defaults also reset resolution/fullscreen/language: apply
+                # the window settings now, not only after a restart (the
+                # saved values and the actual window used to disagree).
+                return "apply_resolution"
 
             # Sliders: press anywhere on the row and drag
             for slider_key in ("hud_opacity", "sound_volume"):
@@ -1036,6 +1040,15 @@ class UI:
         """Handle controls screen. Returns 'back' or None."""
         if self._rebinding:
             if event.type == pygame.KEYDOWN:
+                # ESC cancels the rebind. Without this it *bound* ESC to the
+                # action being rebound (and the cancel branch below could
+                # never run), leaving the old binding silently overwritten.
+                if event.key == pygame.K_ESCAPE:
+                    self._rebinding = False
+                    self._rebind_action = None
+                    self._rebind_slot = None
+                    return None
+
                 from utils import key_constant_from_code
 
                 final_name = key_constant_from_code(event.key)

@@ -1,7 +1,7 @@
 {
  "name": "Chapter 1",
  "author": "botyarajump",
- "version": 2,
+ "version": 4,
  "grid_size": 1,
  "background_theme": "day",
  "height": 6900,
@@ -36,7 +36,7 @@
    "x": 280,
    "y": 437,
    "width": 64,
-   "range": 3,
+   "range": 96,
    "speed": 2.5
   },
   {
@@ -248,7 +248,7 @@
    "x": 94,
    "y": -2084,
    "width": 64,
-   "range": 3,
+   "range": 96,
    "speed": 2.3
   },
   {
@@ -268,7 +268,7 @@
    "x": 107,
    "y": -2301,
    "width": 64,
-   "range": 3,
+   "range": 96,
    "speed": 2.0
   },
   {
@@ -444,7 +444,7 @@
    "x": 171,
    "y": -4354,
    "width": 64,
-   "range": 3,
+   "range": 96,
    "speed": 1.8
   },
   {
@@ -524,7 +524,7 @@
    "x": 240,
    "y": -5333,
    "width": 64,
-   "range": 3,
+   "range": 96,
    "speed": 2.4
   },
   {
@@ -586,7 +586,7 @@
    "x": 174,
    "y": -6031,
    "width": 64,
-   "range": 4,
+   "range": 128,
    "speed": 2.3
   },
   {

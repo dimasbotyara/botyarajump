@@ -123,46 +123,48 @@ class Shop:
 
         return None
 
+    def _equip_item(self, equip_category, item_id):
+        """Equip an owned item, routing boosters to a booster slot."""
+        if self.active_tab == ShopTab.BOOSTERS:
+            # Find an empty slot (or the slot already holding this booster)
+            equipped = save_manager.equipped.get("boosters", ["", "", "", ""])
+            for i in range(4):
+                if i < len(equipped) and (equipped[i] == "" or equipped[i] == item_id):
+                    save_manager.equip_booster(i, item_id)
+                    return
+            # All slots taken by other boosters: replace the first one
+            save_manager.equip_booster(0, item_id)
+        else:
+            save_manager.equip_item(equip_category, item_id)
+
     def _handle_item_click(self, item_id, item_data):
         """Handle clicking buy/equip button on an item."""
         category = self._get_category_for_tab()
         equip_category = self._get_equip_category_for_tab()
 
-        is_owned = save_manager.is_unlocked(category, item_id)
+        if save_manager.is_unlocked(category, item_id):
+            self._equip_item(equip_category, item_id)
+            self.set_message(get_text("shop_equipped"), (100, 255, 100))
+            return
 
-        if is_owned:
-            # Equip
-            if self.active_tab == ShopTab.BOOSTERS:
-                # Find empty slot to equip booster
-                equipped = save_manager.equipped.get("boosters", ["", "", "", ""])
-                slot_found = False
-                for i in range(4):
-                    if i < len(equipped) and (equipped[i] == "" or equipped[i] == item_id):
-                        save_manager.equip_booster(i, item_id)
-                        slot_found = True
-                        break
-                if not slot_found:
-                    # Replace first slot
-                    save_manager.equip_booster(0, item_id)
-                self.set_message(get_text("shop_equipped"), (100, 255, 100))
-            else:
-                save_manager.equip_item(equip_category, item_id)
-                self.set_message(get_text("shop_equipped"), (100, 255, 100))
+        # Buy
+        price = item_data.get("price", 0)
+        if price == 0:
+            # Free item: unlock and equip right away (through _equip_item,
+            # so a free booster goes to a booster slot — the old code called
+            # equip_item("skin", ...) for the boosters tab and overwrote the
+            # player's skin with the booster id).
+            save_manager.unlock_item(category, item_id)
+            self._equip_item(equip_category, item_id)
+            self.set_message(get_text("shop_equipped"), (100, 255, 100))
+        elif save_manager.spend_coins(price):
+            save_manager.unlock_item(category, item_id)
+            # Bought, but not equipped yet — don't claim otherwise.
+            self.set_message(get_text("shop_purchased"), (100, 255, 100))
+            # Achievement check
+            save_manager.unlock_achievement("ach_first_purchase")
         else:
-            # Buy
-            price = item_data.get("price", 0)
-            if price == 0:
-                # Free item, just unlock
-                save_manager.unlock_item(category, item_id)
-                save_manager.equip_item(equip_category, item_id)
-                self.set_message(get_text("shop_equipped"), (100, 255, 100))
-            elif save_manager.spend_coins(price):
-                save_manager.unlock_item(category, item_id)
-                self.set_message(get_text("shop_equipped"), (100, 255, 100))
-                # Achievement check
-                save_manager.unlock_achievement("ach_first_purchase")
-            else:
-                self.set_message(get_text("shop_not_enough"), (255, 80, 80))
+            self.set_message(get_text("shop_not_enough"), (255, 80, 80))
 
     def _get_current_items(self):
         """Get items for current tab."""

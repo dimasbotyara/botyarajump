@@ -283,9 +283,10 @@ class Ghost(Enemy):
             self.x += dx
             self.y += dy
 
-            # Slight wave motion
-            self.x += math.sin(self.phase) * 0.5
-            self.y += math.cos(self.phase * 0.7) * 0.3
+            # Slight wave motion (dt-scaled: per-frame adds made the drift
+            # amplitude depend on the frame rate)
+            self.x += math.sin(self.phase) * 0.5 * dt * 60
+            self.y += math.cos(self.phase * 0.7) * 0.3 * dt * 60
 
             self.facing_right = dx > 0
 
@@ -318,9 +319,9 @@ class RedBall(Enemy):
             self.y = self.start_y
             self.vy = -4 * (0.8 + random.uniform(0, 0.4))
 
-        # Slight horizontal wobble
+        # Slight horizontal wobble (dt-scaled, see Ghost.update)
         self.phase += dt * 3
-        self.x += math.sin(self.phase) * 0.5
+        self.x += math.sin(self.phase) * 0.5 * dt * 60
 
     def _draw_specific(self, surface, x, y, w, h, renderer):
         renderer.draw_enemy_red_ball(surface, x, y, min(w, h))
@@ -453,8 +454,8 @@ class UFO(Enemy):
         # Smooth horizontal movement
         self.x = self.start_x + math.sin(self.phase * 0.5) * self.move_range / 2
 
-        # Slight vertical bob
-        self.y += math.sin(self.phase * 1.5) * 0.3
+        # Slight vertical bob (dt-scaled, see Ghost.update)
+        self.y += math.sin(self.phase * 1.5) * 0.3 * dt * 60
 
         # Shoot beam toward player
         if player and player.alive:
@@ -521,6 +522,28 @@ class EnemyManager:
         # Spawn tracking
         self.highest_spawn_y = screen_height
         self.spawn_check_interval = 100  # Check every 100 pixels of height
+        # Endless levels spawn enemies procedurally; authored levels (story /
+        # custom / editor test) contain exactly the enemies placed in the
+        # data. Chapter 1 is designed with no enemies at all.
+        self.procedural_spawning = True
+        # Enemies stomped this frame: check_damage_collision must not punish
+        # the bounce off a multi-HP enemy it just stomped.
+        self._stomped_this_frame = []
+
+        # Weighted type table (harder enemies appear less often)
+        weights = {
+            Enemy.SLUG: 25,
+            Enemy.BAT: 20,
+            Enemy.RED_BALL: 18,
+            Enemy.GHOST: 12,
+            Enemy.SNAKE: 10,
+            Enemy.EVIL_CLOUD: 8,
+            Enemy.BLACK_HOLE: 5,
+            Enemy.UFO: 2,
+        }
+        self._weighted_types = [
+            etype for etype, weight in weights.items() for _ in range(weight)
+        ]
 
         self._update_difficulty()
 
@@ -534,10 +557,14 @@ class EnemyManager:
         """Reset for new game."""
         self.enemies.clear()
         self.highest_spawn_y = self.screen_height
+        self.procedural_spawning = True
+        self._stomped_this_frame = []
         self._update_difficulty()
 
-    def update(self, dt, player, camera):
-        """Update all enemies."""
+    def update(self, dt, player, camera, platforms=None):
+        """Update all enemies. ``platforms`` (optional) makes ground enemies
+        (slug/snake) spawn standing on a platform instead of floating in
+        mid-air at a random x, and keeps flying ones above the path."""
         # Update existing enemies
         for enemy in self.enemies:
             if enemy.alive:
@@ -552,44 +579,88 @@ class EnemyManager:
         ]
 
         # Spawn new enemies
-        self._try_spawn(camera)
+        self._try_spawn(camera, platforms)
 
-    def _try_spawn(self, camera):
+    @staticmethod
+    def _platform_near(y, platforms, tolerance=120, static_only=False):
+        """Alive platform closest to ``y`` (within ``tolerance``), or None."""
+        best = None
+        best_dist = tolerance
+        for platform in platforms or []:
+            if not getattr(platform, "alive", True):
+                continue
+            if static_only and getattr(platform, "platform_type", "") == "moving":
+                # A ground enemy does not follow a moving platform, so it
+                # would be left floating in mid-air when the platform slides
+                # away. Ground enemies need a platform that stays put.
+                continue
+            dist = abs(platform.y - y)
+            if dist <= best_dist:
+                best = platform
+                best_dist = dist
+        return best
+
+    def _try_spawn(self, camera, platforms=None):
         """Try to spawn new enemies above the visible area."""
+        if not self.procedural_spawning:
+            return
+
         visible_top, visible_bottom = camera.get_visible_range()
 
         while self.highest_spawn_y > visible_top - 400:
-            self.highest_spawn_y -= self.spawn_check_interval
+            next_y = self.highest_spawn_y - self.spawn_check_interval
+            if platforms is not None and self._platform_near(next_y, platforms) is None:
+                # Same frontier effect as coins: platforms are generated
+                # ~300 px ahead, we look 400 px ahead. Wait for the next
+                # platform instead of anchoring a ground enemy to nothing.
+                break
+            self.highest_spawn_y = next_y
 
             if random.random() < self.spawn_chance:
-                enemy = self._spawn_random_enemy(self.highest_spawn_y)
+                enemy = self._spawn_random_enemy(self.highest_spawn_y, platforms)
                 if enemy:
                     self.enemies.append(enemy)
 
-    def _spawn_random_enemy(self, y):
+    # Ground enemies stand on platforms; size must match their classes.
+    _GROUND_SIZE = {Enemy.SLUG: (30, 20), Enemy.SNAKE: (35, 15)}
+    _FLYING_TYPES = [Enemy.BAT, Enemy.RED_BALL, Enemy.GHOST,
+                     Enemy.EVIL_CLOUD, Enemy.UFO, Enemy.BLACK_HOLE]
+
+    def _spawn_random_enemy(self, y, platforms=None):
         """Spawn a random enemy at given y."""
-        x = random.randint(20, self.screen_width - 60)
+        enemy_type = random.choice(self._weighted_types)
+        platform = self._platform_near(y, platforms) if platforms else None
+        if enemy_type in self._GROUND_SIZE and platforms:
+            platform = self._platform_near(y, platforms, static_only=True)
+        kwargs = {}
 
-        # Weight different enemy types
-        # Harder enemies appear less often
-        weights = {
-            Enemy.SLUG: 25,
-            Enemy.BAT: 20,
-            Enemy.RED_BALL: 18,
-            Enemy.GHOST: 12,
-            Enemy.SNAKE: 10,
-            Enemy.EVIL_CLOUD: 8,
-            Enemy.BLACK_HOLE: 5,
-            Enemy.UFO: 2
-        }
+        if enemy_type in self._GROUND_SIZE and platform is not None:
+            width, height = self._GROUND_SIZE[enemy_type]
+            if enemy_type == Enemy.SNAKE:
+                # Snake patrols from its start_x across platform_width, so
+                # start it at the platform's left edge.
+                x = platform.x
+                kwargs["platform_width"] = platform.width
+            else:
+                # Slug patrols symmetrically around start_x: centre it and
+                # shrink the patrol so it never walks off the platform.
+                x = platform.x + (platform.width - width) // 2
+                kwargs["patrol_range"] = max(
+                    0, min(60, (platform.width - width) // 2))
+            x = max(0, min(self.screen_width - width, x))
+            y = platform.y - height
+        elif enemy_type in self._GROUND_SIZE:
+            # No platform to stand on (called without platform data): fall
+            # back to a flying type rather than a slug floating in mid-air.
+            enemy_type = random.choice(self._FLYING_TYPES)
+            x = random.randint(20, self.screen_width - 60)
+        else:
+            x = random.randint(20, self.screen_width - 60)
+            if platform is not None:
+                # Hover above the jump path instead of clipping platforms.
+                y = platform.y - 90
 
-        # Build weighted list
-        choices = []
-        for etype, weight in weights.items():
-            choices.extend([etype] * weight)
-
-        enemy_type = random.choice(choices)
-        enemy = create_enemy(enemy_type, x, y)
+        enemy = create_enemy(enemy_type, x, y, **kwargs)
         enemy.speed_mult = self.speed_mult
 
         return enemy
@@ -599,19 +670,27 @@ class EnemyManager:
         Returns list of killed enemies.
         """
         killed = []
+        self._stomped_this_frame = []
 
         if not player.is_falling() or not player.alive:
             return killed
 
         feet_rect = player.get_feet_rect()
+        # Swept test (same idea as platform landing): at low FPS or terminal
+        # velocity the feet can step clean over the thin stomp band in one
+        # frame. Test the whole feet path travelled since the last frame.
+        travel = int(max(0.0, getattr(player, "last_dy", 0.0)))
+        swept_feet = pygame.Rect(feet_rect.x, feet_rect.y - travel,
+                                 feet_rect.width, feet_rect.height + travel)
 
         for enemy in self.enemies:
             if not enemy.alive or enemy.dying:
                 continue
 
             stomp_rect = enemy.get_stomp_rect()
-            if feet_rect.colliderect(stomp_rect):
+            if swept_feet.colliderect(stomp_rect):
                 was_killed = enemy.take_hit()
+                self._stomped_this_frame.append(enemy)
                 if was_killed:
                     killed.append(enemy)
                 # Player bounces off
@@ -628,10 +707,14 @@ class EnemyManager:
             return False
 
         body_rect = player.get_body_rect()
+        # An enemy stomped this frame (even a multi-HP one that survived)
+        # must not also damage the player for the bounce it just gave them.
+        grace = self._stomped_this_frame
+        self._stomped_this_frame = []
 
         # Check enemy bodies
         for enemy in self.enemies:
-            if not enemy.alive or enemy.dying:
+            if not enemy.alive or enemy.dying or enemy in grace:
                 continue
 
             damage_rect = enemy.get_damage_rect()
@@ -697,6 +780,8 @@ class EnemyManager:
 
     def load_from_level_data(self, level_data):
         """Load enemies from level JSON data."""
+        # Authored level: use exactly the placed enemies (see CoinManager).
+        self.procedural_spawning = False
         self.enemies.clear()
         grid_size = level_data.get("grid_size", 32)
 
