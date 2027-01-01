@@ -1,7 +1,7 @@
 {
  "name": "Chapter 4",
  "author": "botyarajump",
- "version": 4,
+ "version": 5,
  "grid_size": 1,
  "background_theme": "space",
  "height": 13800,
@@ -1199,9 +1199,9 @@
  ],
  "enemies": [
   {
-   "type": "slug",
-   "x": 246,
-   "y": 168
+   "type": "bat",
+   "x": 241,
+   "y": 108
   },
   {
    "type": "ghost",
@@ -1225,16 +1225,19 @@
   },
   {
    "type": "snake",
+   "platform_width": 96,
    "x": 50,
    "y": -2323
   },
   {
    "type": "snake",
+   "platform_width": 96,
    "x": 52,
    "y": -2850
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 33,
    "y": -3390
   },
@@ -1245,6 +1248,7 @@
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 295,
    "y": -4383
   },
@@ -1270,6 +1274,7 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 338,
    "y": -6878
   },
@@ -1300,6 +1305,7 @@
   },
   {
    "type": "snake",
+   "platform_width": 96,
    "x": 79,
    "y": -9940
   },
@@ -1330,6 +1336,7 @@
   },
   {
    "type": "slug",
+   "patrol_range": 33,
    "x": 252,
    "y": -12956
   }

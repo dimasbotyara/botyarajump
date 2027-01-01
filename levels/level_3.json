@@ -1,7 +1,7 @@
 {
  "name": "Chapter 3",
  "author": "botyarajump",
- "version": 4,
+ "version": 5,
  "grid_size": 1,
  "background_theme": "night",
  "height": 10350,
@@ -940,6 +940,7 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 249,
    "y": -3410
   },
@@ -985,11 +986,13 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 136,
    "y": -8484
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 33,
    "y": -9048
   }

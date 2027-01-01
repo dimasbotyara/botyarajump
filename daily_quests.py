@@ -75,15 +75,75 @@ class DailyQuestManager:
     def __init__(self):
         self.quests = []
         self._last_score_save = 0.0
+        self._date = None
         self.check_and_load_quests()
+
+    @staticmethod
+    def _sanitize_quests(saved_quests):
+        """Return a usable quest list, or None if the saved data is junk.
+
+        The saved quests come from a JSON file the player (or a crash
+        mid-write) may have mangled: entries missing ``type`` used to
+        crash every ``on_*`` callback with KeyError, and a non-dict
+        ``daily_quests_data`` crashed the manager at import time.
+        """
+        if not isinstance(saved_quests, list):
+            return None
+
+        by_id = {q["id"]: q for q in QUEST_POOL}
+        clean = []
+        for entry in saved_quests:
+            if not isinstance(entry, dict) or "id" not in entry:
+                continue
+            template = by_id.get(entry["id"], {})
+            quest = {
+                "id": entry["id"],
+                "title_ru": entry.get("title_ru", template.get("title_ru", "")),
+                "title_en": entry.get("title_en", template.get("title_en", "")),
+                "target": template.get("target", 0),
+                "current": 0,
+                "reward": template.get("reward", 0),
+                "type": template.get("type", ""),
+                "completed": False,
+                "claimed": False,
+            }
+            for key in ("target", "current", "reward"):
+                try:
+                    quest[key] = int(entry.get(key, quest[key]))
+                except (TypeError, ValueError):
+                    pass
+            quest["completed"] = bool(entry.get("completed", False))
+            quest["claimed"] = bool(entry.get("claimed", False))
+            if quest["type"]:
+                clean.append(quest)
+        return clean or None
+
+    def _ensure_today(self):
+        """Regenerate the quests if the calendar rolled over mid-session.
+
+        The date was only checked once at startup: a game left running
+        past midnight kept tracking (and saving) yesterday's quests
+        under today's date, so the fresh day's progress was lost on
+        the next load.
+        """
+        today_str = datetime.date.today().isoformat()
+        if getattr(self, "_date", None) != today_str:
+            self.check_and_load_quests()
 
     def check_and_load_quests(self):
         """Check current date and load or generate 3 daily quests."""
         today_str = datetime.date.today().isoformat()
+        self._date = today_str
         saved = save_manager.save_data.get("daily_quests_data", {})
+        if not isinstance(saved, dict):
+            saved = {}
 
+        sanitized = None
         if saved.get("date") == today_str and "quests" in saved:
-            self.quests = saved["quests"]
+            sanitized = self._sanitize_quests(saved["quests"])
+
+        if sanitized is not None:
+            self.quests = sanitized
         else:
             selected = random.sample(QUEST_POOL, 3)
             self.quests = []
@@ -126,6 +186,7 @@ class DailyQuestManager:
 
     def on_score(self, score):
         """Update score quests."""
+        self._ensure_today()
         changed = False
         for q in self.quests:
             if q["type"] == "score" and not q["completed"]:
@@ -140,6 +201,7 @@ class DailyQuestManager:
 
     def on_coin(self, amount=1):
         """Update coin quests."""
+        self._ensure_today()
         changed = False
         for q in self.quests:
             if q["type"] == "coins" and not q["completed"]:
@@ -152,6 +214,7 @@ class DailyQuestManager:
 
     def on_kill(self, amount=1):
         """Update enemy kill quests."""
+        self._ensure_today()
         changed = False
         for q in self.quests:
             if q["type"] == "kills" and not q["completed"]:
@@ -164,6 +227,7 @@ class DailyQuestManager:
 
     def on_platform(self, ptype):
         """Update platform landing quests."""
+        self._ensure_today()
         changed = False
         for q in self.quests:
             if q["type"] == "platforms" and not q["completed"]:
@@ -182,6 +246,7 @@ class DailyQuestManager:
 
     def claim_reward(self, quest_index):
         """Claim coins for a completed quest."""
+        self._ensure_today()
         if 0 <= quest_index < len(self.quests):
             q = self.quests[quest_index]
             if q["completed"] and not q["claimed"]:

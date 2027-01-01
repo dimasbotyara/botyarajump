@@ -1,7 +1,7 @@
 {
  "name": "Chapter 5",
  "author": "botyarajump",
- "version": 4,
+ "version": 5,
  "grid_size": 1,
  "background_theme": "lava",
  "height": 20700,
@@ -1821,6 +1821,7 @@
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 122,
    "y": -1095
   },
@@ -1856,6 +1857,7 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 224,
    "y": -4174
   },
@@ -1866,6 +1868,7 @@
   },
   {
    "type": "slug",
+   "patrol_range": 33,
    "x": 338,
    "y": -5044
   },
@@ -1896,11 +1899,13 @@
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 290,
    "y": -7575
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 340,
    "y": -8012
   },
@@ -1911,11 +1916,13 @@
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 141,
    "y": -8878
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 16,
    "y": -9277
   },
@@ -1936,6 +1943,7 @@
   },
   {
    "type": "snake",
+   "platform_width": 96,
    "x": 264,
    "y": -10994
   },
@@ -1946,11 +1954,13 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 312,
    "y": -11868
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 400,
    "y": -12305
   },
@@ -1971,11 +1981,13 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 297,
    "y": -14128
   },
   {
    "type": "slug",
+   "patrol_range": 33,
    "x": 156,
    "y": -14549
   },
@@ -1996,11 +2008,13 @@
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 400,
    "y": -16216
   },
   {
    "type": "snake",
+   "platform_width": 64,
    "x": 199,
    "y": -16667
   },
@@ -2016,6 +2030,7 @@
   },
   {
    "type": "snake",
+   "platform_width": 96,
    "x": 336,
    "y": -17967
   },
@@ -2026,11 +2041,13 @@
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 242,
    "y": -18824
   },
   {
    "type": "slug",
+   "patrol_range": 17,
    "x": 255,
    "y": -19246
   },

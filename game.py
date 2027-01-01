@@ -279,11 +279,74 @@ class Game:
         if not level_data or not level_data.get("platforms"):
             return False
 
+        # A chapter is not an endless mode: without this, the previous
+        # mode's mechanics kept running inside the story (lava kept
+        # rising after a Lava run, Time Attack kept draining its clock,
+        # Gravity Chaos kept re-rolling gravity, kills granted time
+        # bonuses, and a story death recorded its score under the stale
+        # endless mode). Custom levels already set "custom" the same way.
+        self.current_mode = "story"
         self.story_level = level_num
         self.story_level_data = level_data
         self._load_level(level_data)
         self.state = GameState.STORY_PLAYING
         self.ui.state = UIState.STORY_PLAYING
+        return True
+
+    @staticmethod
+    def _level_data_is_valid(level_data):
+        """Structural check for user-supplied level JSON.
+
+        Custom levels are plain JSON files a player can edit or download;
+        the loaders assume dict entries with numeric coordinates. A
+        malformed file (a list instead of an object, string entries,
+        ``"x": "a"`` which silently becomes a 32-char string after the
+        grid multiplication, negative widths...) used to crash the game
+        with AttributeError/TypeError instead of simply refusing to load.
+        """
+        if not isinstance(level_data, dict):
+            return False
+
+        def _is_number(value):
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+        grid_size = level_data.get("grid_size", 32)
+        if not _is_number(grid_size) or grid_size <= 0:
+            return False
+
+        for key in ("platforms", "enemies", "coins", "powerups"):
+            entries = level_data.get(key, [])
+            if not isinstance(entries, list):
+                return False
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    return False
+                for coord in ("x", "y"):
+                    if coord in entry and not _is_number(entry[coord]):
+                        return False
+                for numeric in ("width", "range", "speed", "direction",
+                                "fade_time", "patrol_range", "platform_width",
+                                "fly_range", "pull_range", "pull_strength",
+                                "bounce_height", "value"):
+                    if numeric in entry and not _is_number(entry[numeric]):
+                        return False
+                if "width" in entry and entry["width"] <= 0:
+                    return False
+
+        for key in ("start", "finish"):
+            marker = level_data.get(key)
+            if marker is None:
+                continue
+            if not isinstance(marker, dict):
+                return False
+            for coord in ("x", "y"):
+                if coord in marker and not _is_number(marker[coord]):
+                    return False
+
+        finish_y = level_data.get("finish_y")
+        if finish_y is not None and not _is_number(finish_y):
+            return False
+
         return True
 
     def start_custom_level(self, level_info):
@@ -292,6 +355,9 @@ class Game:
             with open(level_info["filepath"], 'r', encoding='utf-8') as f:
                 level_data = json.load(f)
         except (json.JSONDecodeError, IOError):
+            return False
+
+        if not self._level_data_is_valid(level_data):
             return False
 
         self.custom_level_data = level_data
@@ -375,6 +441,15 @@ class Game:
         self.player.shields_disabled = False
         self.player.gravity_scale = 1.0
         self.player.speed_scale = 1.0
+
+        # Same hygiene for the endless-mode timers: a finite level must
+        # never inherit a half-risen lava line or a gravity preset timer
+        # from whatever mode was played before it.
+        self.lava_y = self.screen_height
+        self.time_left = 30.0
+        self.gravity_timer = 15.0
+        self.gravity_mode = "normal"
+        self.icicle_timer = 0.0
 
         # Find start position
         grid_size = level_data.get("grid_size", 32) or 1
@@ -717,7 +792,12 @@ class Game:
         self.player.vy = -5
 
         mode = getattr(self, "current_mode", "classic")
-        save_manager.set_mode_high_score(mode, self.score)
+        # Finite levels (story/custom) are not endless modes: recording
+        # their score under a mode id would invent bogus "story"/"custom"
+        # records (and previously, under whatever endless mode happened
+        # to be stale). The global high score below still counts them.
+        if mode not in ("story", "custom"):
+            save_manager.set_mode_high_score(mode, self.score)
 
         is_new_record = self.score > save_manager.high_score
         if is_new_record:
@@ -788,10 +868,24 @@ class Game:
             0.0, min(1.0, (self.story_start_y - self.player.y) / total))
         self.story_max_progress = max(self.story_max_progress, self.story_progress)
 
+    def _flush_run_stats(self):
+        """Persist this run's combo/height records into the lifetime stats.
+
+        Death does this in ``_on_player_death``, but a *finished* run used
+        to skip it: a combo built up over a whole chapter (and never
+        timed out) simply vanished instead of counting towards the
+        combo achievements and the statistics screen.
+        """
+        save_manager.set_stat_max("max_height_reached",
+                                  int(self.camera.get_height_climbed()))
+        save_manager.set_stat_max("highest_combo",
+                                  self.combo.max_combo_this_game)
+
     def _on_story_level_complete(self):
         """Handle story level completion."""
         from story_mode import calculate_stars
 
+        self._flush_run_stats()
         self._update_story_progress()
         stars = calculate_stars(self.story_level, self.story_elapsed, True, 1.0)
 
@@ -833,6 +927,7 @@ class Game:
         calculate_stars()/get_chapter() (those assume a story level 1..5).
         Completion is tracked by the level file path instead.
         """
+        self._flush_run_stats()
         self._update_story_progress()
 
         info = self.custom_level_info or {}
@@ -1260,10 +1355,16 @@ class Game:
 
         self.combo.draw_popups(self.screen, self.camera, sprite_renderer)
 
+        # Story/custom runs have no per-mode record; show the global one.
+        # The height argument is the climb from the level's own origin
+        # (abs(highest_y) was meaningless in deep editor levels, whose
+        # world Y starts around 6300).
+        hud_high = (save_manager.high_score if mode in ("story", "custom")
+                    else save_manager.get_mode_high_score(mode))
         self.ui.draw_hud(
             self.screen, self.score, self.coins_this_game,
-            save_manager.get_mode_high_score(mode),
-            abs(int(self.camera.highest_y))
+            hud_high,
+            int(self.camera.get_height_climbed())
         )
 
         # Mode HUD Banner

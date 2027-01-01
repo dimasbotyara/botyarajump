@@ -56,6 +56,45 @@ corner of the main menu.
   `grid_size: 1`) placed objects at pixel coordinates as grid cells and
   exploded them further on export; such levels are now converted to grid
   coordinates (editor-format levels pass through unchanged).
+- Story chapters inherited the previous endless mode: after a Lava run the
+  lava kept rising inside chapter 1 (and killed the player there), Time
+  Attack kept draining its clock, Gravity Chaos kept re-rolling gravity and
+  kills granted time bonuses. Chapters now run as their own `"story"` mode,
+  finite levels reset the mode timers on load, and a story/custom death no
+  longer records its score under a stale endless-mode id.
+- Story ground enemies patrolled off their platforms (level files
+  regenerated, `LEVEL_VERSION` 5): slugs used the default ±60 px patrol on
+  64 px platforms and snakes the 70 px default patrol, so almost every
+  ground enemy walked into mid-air; ground enemies also avoid
+  breakable/disappearing/sand platforms now, which vanish under them.
+- Finishing a story/custom level lost the run's combo record: the
+  `highest_combo`/`max_height_reached` stats are now flushed on completion,
+  exactly like on death.
+- Malformed custom-level JSON (non-dict entries, string coordinates,
+  negative widths, a list instead of an object) crashed the game instead of
+  being refused; `start_custom_level` validates the structure now. Authored
+  conveyor `direction` values are honoured by the loader instead of every
+  belt silently turning rightward.
+- UI: menu/pause handlers crashed when a click arrived before the screen's
+  first draw; the Statistics screen scrolled down forever into a blank page
+  (no upper clamp); the custom-levels list had no scrolling, so levels past
+  the bottom of the screen were unreachable.
+- Daily quests: a mangled `daily_quests_data` entry crashed the game at
+  import (missing quest keys are repaired from the pool now), and a session
+  running past midnight kept yesterday's quests under today's date — the
+  rollover is checked on every quest update now.
+- Clipboard helpers raised pyperclip's own exception on machines without a
+  clipboard tool (the editor's Export button crashed); they now fall back /
+  return False. `draw_slider` divided by zero on a degenerate range and
+  `format_time` went negative; both are guarded.
+- Player: `reset()` leaked the spent double jump, ice timer and
+  squash-and-stretch into the next run, and `take_damage()` re-counted the
+  death stat for every call on an already-dead player.
+- Saves: equipping a booster IndexErrored on saves whose booster list had
+  fewer than 4 slots, and a corrupt `language` value could crash every
+  `get_text()` call; both are normalised now.
+- Level editor: the placement ghost always showed a 2-cell platform instead
+  of the actual brush width.
 
 ## [1.2.0] — 2026-12-13
 

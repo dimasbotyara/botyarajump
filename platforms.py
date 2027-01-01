@@ -777,7 +777,13 @@ class PlatformManager:
             elif ptype == "sand":
                 p = SandPlatform(x, y, width=width)
             elif ptype == "conveyor":
-                p = ConveyorPlatform(x, y, width=width)
+                # Honour an authored direction (hand-written JSON and
+                # levels imported from pixel format carry one); the
+                # loader used to silently turn every belt rightward.
+                raw_direction = pdata.get("direction", 1)
+                direction = -1 if (isinstance(raw_direction, (int, float))
+                                   and raw_direction < 0) else 1
+                p = ConveyorPlatform(x, y, width=width, direction=direction)
             elif ptype == "portal":
                 p = PortalPlatform(x, y, width=width)
             else:
