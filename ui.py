@@ -98,8 +98,21 @@ class UI:
         self.ach_scroll = 0
         self.ach_max_scroll = 0
 
+        # Buttons rebuilt on every draw; handlers must survive a click
+        # that arrives before the first draw of their screen (the event
+        # loop processes input before drawing). handle_main_menu /
+        # handle_pause used to raise AttributeError in that case.
+        self._menu_buttons = []
+        self._pause_buttons = []
+
         # Stats scroll
         self.stats_scroll = 0
+        self.stats_max_scroll = 0
+        # Custom-levels list scroll (the list used to draw every level
+        # from y=60 downwards with no scrolling, so levels past the
+        # bottom of the screen could never be reached)
+        self.custom_scroll = 0
+        self.custom_max_scroll = 0
         self.credits_scroll = 0
         self.credits_max_scroll = 0
         self._credit_rects = []
@@ -1396,6 +1409,11 @@ class UI:
 
             y += row_h + 2
 
+        # Bound the scroll (the wheel handler used to clamp only at 0,
+        # so scrolling down ran away forever and left a blank screen)
+        self.stats_max_scroll = max(
+            0, y + int(self.stats_scroll) - self.screen_height + 20)
+
         surface.set_clip(None)
 
     def handle_statistics(self, event):
@@ -1409,7 +1427,8 @@ class UI:
                 return "back"
         if event.type == pygame.MOUSEWHEEL:
             self.stats_scroll -= event.y * 20
-            self.stats_scroll = max(0, self.stats_scroll)
+            self.stats_scroll = max(0, min(self.stats_scroll,
+                                            self.stats_max_scroll))
         return None
 
     # ==================================================
@@ -1547,12 +1566,16 @@ class UI:
                     try:
                         with open(filepath, 'r', encoding='utf-8') as f:
                             data = json.load(f)
-                        name = data.get("name", fname.replace(".json", ""))
+                        if not isinstance(data, dict):
+                            raise ValueError("level root is not an object")
+                        # Hand-edited JSON may hold non-string names/authors;
+                        # font.render() would crash on those when drawing.
+                        name = str(data.get("name") or fname.replace(".json", ""))
                         self.custom_level_files.append({
                             "filename": fname,
                             "filepath": filepath,
                             "name": name,
-                            "author": data.get("author", "Unknown"),
+                            "author": str(data.get("author") or "Unknown"),
                         })
                     except Exception:
                         self.custom_level_files.append({
@@ -1588,6 +1611,8 @@ class UI:
         self._custom_folder_btn = folder_rect
 
         if not self.custom_level_files:
+            self.custom_max_scroll = 0
+            self.custom_scroll = 0
             no_levels = get_text("custom_no_levels")
             nl_font = font_manager.get_font(16)
             nl_surf = nl_font.render(no_levels, True, (120, 120, 140))
@@ -1595,7 +1620,13 @@ class UI:
                          (self.screen_width // 2 - nl_surf.get_width() // 2, 200))
             return
 
-        y = 60
+        # Scrollable list: levels past the bottom of the screen used to
+        # be drawn off-screen (and their Play buttons unreachable).
+        content_top = 55
+        surface.set_clip(pygame.Rect(0, content_top, self.screen_width,
+                                     self.screen_height - content_top))
+
+        y = 60 - int(self.custom_scroll)
         for i, level_info in enumerate(self.custom_level_files):
             row_h = 60
             rect = pygame.Rect(10, y, self.screen_width - 20, row_h)
@@ -1624,6 +1655,10 @@ class UI:
 
             y += row_h + 5
 
+        self.custom_max_scroll = max(
+            0, y + int(self.custom_scroll) - self.screen_height + 20)
+        surface.set_clip(None)
+
     def handle_custom_levels(self, event):
         """Handle custom levels screen. Returns level_info dict, 'back', or None."""
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
@@ -1640,6 +1675,10 @@ class UI:
             for play_btn, level_info in getattr(self, '_custom_buttons', []):
                 if play_btn.collidepoint(mx, my):
                     return level_info
+        if event.type == pygame.MOUSEWHEEL:
+            self.custom_scroll -= event.y * 25
+            self.custom_scroll = max(0, min(self.custom_scroll,
+                                             self.custom_max_scroll))
         return None
 
     # ==================================================

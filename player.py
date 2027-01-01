@@ -207,6 +207,18 @@ class Player:
         self._move_right = False
         self._shoot_pressed = False
 
+        # Per-run movement state that used to leak between games: a Ninja
+        # who ended the previous run mid-double-jump started the next one
+        # with the double jump already spent, ice friction from the last
+        # landing kept sliding the fresh spawn, and a squash/stretch
+        # deformation froze into the new run's first frames.
+        self.has_double_jumped = False
+        self.can_double_jump = False
+        self.on_ice_timer = 0.0
+        self.last_dy = 0.0
+        self.scale_x = 1.0
+        self.scale_y = 1.0
+
         self.session_kills = 0
         self.session_coins = 0
         self.session_platforms = 0
@@ -488,7 +500,12 @@ class Player:
         self.slowmo_timer = duration
 
     def take_damage(self):
-        """Player takes damage. Returns True if player dies."""
+        """Player takes damage. Returns True if player dies (or is dead)."""
+        if not self.alive:
+            # Already dead: don't count the death (or relaunch the corpse)
+            # again for every repeated call.
+            return True
+
         if self.invincible:
             return False
 

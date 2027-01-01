@@ -1029,7 +1029,9 @@ class LevelEditor:
                                                                 EditorTool.ERASER):
             ghost_x = editor_x + self.mouse_grid_x * grid
             ghost_y = editor_y + self.mouse_grid_y * grid - scroll
-            ghost_w = grid * 2 if self.current_tool.startswith("platform") else grid
+            # Show the real brush width (was hard-coded to 2 cells, so the
+            # ghost lied as soon as the brush was widened with [ ])
+            ghost_w = grid * self.brush_width if self.current_tool.startswith("platform") else grid
             ghost_h = grid
 
             ghost_surf = create_surface_with_alpha(ghost_w, ghost_h)

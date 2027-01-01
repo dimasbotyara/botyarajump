@@ -13,7 +13,7 @@ import os
 from settings import save_manager, STORY_LEVELS_DIR, DEFAULT_WIDTH, DEFAULT_HEIGHT
 
 # Bump when the generated level layout changes so old files are replaced
-LEVEL_VERSION = 4
+LEVEL_VERSION = 5
 
 # Average climbing speed in pixels per second. Used to size levels so that the
 # target duration is realistic (measured with an average player's bounce rate).
@@ -284,10 +284,14 @@ def _build_level(level_num):
         # flying types hover above the path.
         if chapter["enemies"] and index > 4 and index % chapter["enemy_every"] == 0:
             enemy_type = rng.choice(chapter["enemy_types"])
-            if enemy_type in ("slug", "snake") and platform_type == "moving":
-                # Ground enemies don't follow moving platforms — they'd be
-                # left floating in mid-air. Use the next flying type instead
-                # (no rng call: keeps the rest of the layout unchanged).
+            # Ground enemies stand on their platform, so only stable
+            # platforms can host them: moving ones slide away, breakable /
+            # disappearing / sand ones vanish under the enemy — either way
+            # the slug or snake would patrol in mid-air for the rest of
+            # the run. Use the next flying type instead (no rng call:
+            # keeps the rest of the layout unchanged).
+            if enemy_type in ("slug", "snake") and platform_type in (
+                    "moving", "breakable", "disappearing", "sand"):
                 types = chapter["enemy_types"]
                 idx = types.index(enemy_type)
                 for step in range(1, len(types) + 1):
@@ -295,18 +299,26 @@ def _build_level(level_num):
                     if candidate not in ("slug", "snake"):
                         enemy_type = candidate
                         break
+            enemy_data = {"type": enemy_type}
             if enemy_type == "slug":
                 ex, ey = x + platform_width / 2 - 15, y - 20
+                # The slug patrols symmetrically around its start_x; the
+                # default +-60px range walked it straight off 64px-wide
+                # platforms. Shrink the patrol to the platform it stands on
+                # (same rule the endless spawner already uses).
+                enemy_data["patrol_range"] = max(
+                    0, (platform_width - 30) // 2)
             elif enemy_type == "snake":
                 # Snake patrols from start_x across the platform width.
                 ex, ey = x, y - 15
+                # Without this the snake used the 70px default and walked
+                # off the end of 64px platforms.
+                enemy_data["platform_width"] = platform_width
             else:
                 ex, ey = x + platform_width / 2 - 20, y - 80
-            enemies.append({
-                "type": enemy_type,
-                "x": int(round(ex)),
-                "y": int(round(ey)),
-            })
+            enemy_data["x"] = int(round(ex))
+            enemy_data["y"] = int(round(ey))
+            enemies.append(enemy_data)
 
         # Powerups
         if index > 0 and index % chapter["powerup_every"] == 0 and chapter["powerups"]:

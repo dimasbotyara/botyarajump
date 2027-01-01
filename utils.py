@@ -211,8 +211,11 @@ def draw_slider(surface, x, y, width, height, value, min_val=0, max_val=1,
     bar_rect = pygame.Rect(x, y + height // 2 - 3, width, 6)
     pygame.draw.rect(surface, bg_color, bar_rect, border_radius=3)
 
-    # Fill
-    fill_width = int((value - min_val) / (max_val - min_val) * width)
+    # Fill (guard the degenerate range and clamp out-of-range values,
+    # which used to divide by zero or draw a negative-width fill)
+    span = max_val - min_val
+    fraction = 0.0 if span <= 0 else clamp((value - min_val) / span, 0.0, 1.0)
+    fill_width = int(fraction * width)
     fill_rect = pygame.Rect(x, y + height // 2 - 3, fill_width, 6)
     pygame.draw.rect(surface, fill_color, fill_rect, border_radius=3)
 
@@ -397,6 +400,7 @@ def key_name_to_key(name):
 
 def format_time(seconds):
     """Format seconds into human readable time."""
+    seconds = max(0, seconds)  # a negative playtime is a display bug, not "-1h ..."
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)
     secs = int(seconds % 60)
@@ -497,19 +501,27 @@ def open_url(url):
 
 
 def copy_to_clipboard(text):
-    """Copy text to system clipboard."""
+    """Copy text to system clipboard. Returns False instead of raising
+    when no clipboard mechanism is available.
+
+    pyperclip raises its own ``PyperclipException`` (not ImportError)
+    on systems without xclip/xsel/wl-copy — e.g. a bare headless
+    Linux — which used to crash the level editor's Export button
+    instead of falling back to pygame.scrap.
+    """
     try:
         import pyperclip
         pyperclip.copy(text)
         return True
-    except ImportError:
-        try:
-            # Fallback: try pygame scrap
-            pygame.scrap.init()
-            pygame.scrap.put(pygame.SCRAP_TEXT, text.encode('utf-8'))
-            return True
-        except Exception:
-            return False
+    except Exception:
+        pass
+    try:
+        # Fallback: try pygame scrap
+        pygame.scrap.init()
+        pygame.scrap.put(pygame.SCRAP_TEXT, str(text).encode('utf-8'))
+        return True
+    except Exception:
+        return False
 
 
 def paste_from_clipboard():
@@ -517,14 +529,15 @@ def paste_from_clipboard():
     try:
         import pyperclip
         return pyperclip.paste()
-    except ImportError:
-        try:
-            pygame.scrap.init()
-            data = pygame.scrap.get(pygame.SCRAP_TEXT)
-            if data:
-                return data.decode('utf-8').rstrip('\x00')
-        except Exception:
-            pass
+    except Exception:
+        pass
+    try:
+        pygame.scrap.init()
+        data = pygame.scrap.get(pygame.SCRAP_TEXT)
+        if data:
+            return data.decode('utf-8').rstrip('\x00')
+    except Exception:
+        pass
     return ""
 
 

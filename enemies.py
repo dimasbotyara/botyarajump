@@ -160,7 +160,9 @@ class Slug(Enemy):
     def __init__(self, x, y, patrol_range=60):
         super().__init__(x, y, 30, 20, Enemy.SLUG)
         self.start_x = x
-        self.patrol_range = patrol_range
+        # A negative range (hand-written level data) would invert the
+        # patrol bounds and make the slug jitter around its start point.
+        self.patrol_range = max(0, patrol_range)
         self.speed = 1.0
         self.direction = 1
         self.score_value = 50
@@ -333,7 +335,10 @@ class Snake(Enemy):
     def __init__(self, x, y, platform_width=70):
         super().__init__(x, y, 35, 15, Enemy.SNAKE)
         self.start_x = x
-        self.platform_width = platform_width
+        # Narrower than the snake itself the patrol bounds invert
+        # (max_x < start_x) and update() teleported it between the two
+        # bounds every frame. Never patrol less than its own width.
+        self.platform_width = max(self.width, platform_width)
         self.shoot_cooldown = 3.0
         self.shoot_timer = random.uniform(0, self.shoot_cooldown)
         self.speed = 0.6

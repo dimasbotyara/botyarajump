@@ -436,7 +436,10 @@ class SaveManager:
         self.data["coins"] = value
 
     def get_language(self):
-        return self.settings.get("language", "en")
+        lang = self.settings.get("language", "en")
+        # A corrupt/hand-edited save could hold anything here (even an
+        # unhashable list, which would crash every get_text() call).
+        return lang if lang in ("en", "ru") else "en"
 
     def set_language(self, lang):
         self.settings["language"] = lang
@@ -570,7 +573,15 @@ class SaveManager:
     def equip_booster(self, slot, booster_id):
         """Equip a booster to slot 0-3."""
         if 0 <= slot < 4:
-            self.equipped["boosters"][slot] = booster_id
+            boosters = self.equipped.get("boosters")
+            if not isinstance(boosters, list):
+                boosters = []
+                self.equipped["boosters"] = boosters
+            # Older saves may carry fewer than 4 slots (deep_merge replaces
+            # the whole list), which used to IndexError here.
+            while len(boosters) <= slot:
+                boosters.append("")
+            boosters[slot] = booster_id
             self.save()
 
     def spend_coins(self, amount):
